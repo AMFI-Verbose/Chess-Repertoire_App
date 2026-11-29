@@ -1517,6 +1517,9 @@ function EvalGraph({
   const activeGrade = activeIndex > 0 ? grades[activeIndex - 1] : null;
   const activeCp = evals[activeIndex] ?? null;
 
+  const yLines = [800, 400, 0, -400, -800];
+  const moveTicks = Array.from({ length: 5 }, (_, index) => Math.round((total * index) / 4));
+
   const indexAt = (clientX: number, element: HTMLElement) => {
     const rect = element.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
@@ -1524,13 +1527,13 @@ function EvalGraph({
   };
 
   return (
-    <div className="w-full max-w-[600px]">
-      <div className="mb-1 flex items-center justify-between gap-3 px-1 text-[10px] text-[var(--muted)]">
-        <span>Evaluation</span>
+    <div className="w-full max-w-[620px]">
+      <div className="mb-1.5 flex items-center justify-between gap-3 px-1 text-[10px] text-[var(--muted)]">
+        <span className="uppercase tracking-wider">Evaluation</span>
         <span className="flex items-center gap-1.5 tabular-nums">
           {activeMove ? (
             <>
-              <span className="font-mono">
+              <span className="font-mono text-[var(--text)]">
                 {Math.ceil(activeMove.ply / 2)}
                 {activeMove.ply % 2 === 1 ? "." : "…"} {activeMove.san}
               </span>
@@ -1549,93 +1552,173 @@ function EvalGraph({
           ) : (
             <span className="font-mono">start</span>
           )}
-          <span className="font-mono text-[var(--text)]">
+          <span className="font-mono font-semibold text-[var(--text)]">
             {formatEval(activeCp)}
           </span>
         </span>
       </div>
-      <div
-        className="relative h-[76px] w-full cursor-crosshair touch-none overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]"
-        onPointerMove={(event) =>
-          setHover(indexAt(event.clientX, event.currentTarget))
-        }
-        onPointerLeave={() => setHover(null)}
-        onClick={(event) => onJump(indexAt(event.clientX, event.currentTarget))}
-        title="Hover to inspect a move · click to jump there"
-        role="img"
-        aria-label="Evaluation graph. Hover to inspect, click to jump."
-      >
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className="absolute inset-0 h-full w-full"
-        >
-          <line
-            x1="0"
-            y1="50"
-            x2="100"
-            y2="50"
-            stroke="rgba(255,255,255,0.16)"
-            strokeWidth="0.7"
-          />
-          <polyline
-            points={line}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="1.4"
-            vectorEffect="non-scaling-stroke"
-            strokeLinecap="round"
-          />
-          <polygon
-            points={`0,50 ${line} 100,50`}
-            fill="rgba(129,182,76,0.10)"
-          />
-        </svg>
 
-        {hover !== null && (
-          <div
-            className="pointer-events-none absolute inset-y-0 w-px bg-[var(--muted)]/50"
-            style={{ left: `${x(hover)}%` }}
-          />
-        )}
+      <div className="flex gap-1.5">
+        <div className="relative h-[116px] w-6 shrink-0 sm:h-[132px]">
+          {yLines.map((cp) => (
+            <span
+              key={cp}
+              className="absolute right-0 -translate-y-1/2 font-mono text-[9px] leading-none text-[var(--muted)]"
+              style={{ top: `${y(cp)}%` }}
+            >
+              {cp > 0 ? `+${Math.round(cp / 100)}` : cp < 0 ? `−${Math.abs(cp / 100)}` : "0"}
+            </span>
+          ))}
+        </div>
 
         <div
-          className="pointer-events-none absolute inset-y-0 w-px bg-[var(--accent)]"
-          style={{ left: `${x(at)}%` }}
-        />
+          className="relative h-[116px] flex-1 cursor-crosshair touch-none overflow-hidden rounded-lg border border-[var(--line)] sm:h-[132px]"
+          onPointerMove={(event) =>
+            setHover(indexAt(event.clientX, event.currentTarget))
+          }
+          onPointerLeave={() => setHover(null)}
+          onClick={(event) => onJump(indexAt(event.clientX, event.currentTarget))}
+          title="Hover to inspect a move · click to jump there"
+          role="img"
+          aria-label="Evaluation graph. Hover to inspect, click to jump."
+        >
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="absolute inset-0 h-full w-full"
+          >
+            <defs>
+              <linearGradient id="eval-positive-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#629924" stopOpacity="0.28" />
+                <stop offset="1" stopColor="#629924" stopOpacity="0.04" />
+              </linearGradient>
+              <linearGradient id="eval-negative-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#cb4a40" stopOpacity="0.05" />
+                <stop offset="1" stopColor="#cb4a40" stopOpacity="0.2" />
+              </linearGradient>
+              <clipPath id="eval-above">
+                <rect x="0" y="0" width="100" height="50" />
+              </clipPath>
+              <clipPath id="eval-below">
+                <rect x="0" y="50" width="100" height="50" />
+              </clipPath>
+            </defs>
 
-        {hover !== null && (
+            <rect x="0" y="0" width="100" height="50" fill="rgba(98,153,36,0.025)" />
+            <rect x="0" y="50" width="100" height="50" fill="rgba(203,74,64,0.022)" />
+
+            {yLines.map((cp) => (
+              <line
+                key={cp}
+                x1="0"
+                x2="100"
+                y1={y(cp)}
+                y2={y(cp)}
+                stroke="var(--line)"
+                strokeWidth={cp === 0 ? 0.9 : 0.6}
+                strokeDasharray={cp === 0 ? undefined : "2 3"}
+                opacity={cp === 0 ? 0.9 : 0.55}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+
+            {moveTicks.map((tick) => (
+              <line
+                key={tick}
+                x1={x(tick)}
+                x2={x(tick)}
+                y1="0"
+                y2="100"
+                stroke="var(--line)"
+                strokeWidth="0.5"
+                opacity="0.4"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+
+            <g clipPath="url(#eval-above)">
+              <polygon points={`0,50 ${line} 100,50`} fill="url(#eval-positive-fill)" />
+              <polyline
+                points={line}
+                fill="none"
+                stroke="#629924"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+            <g clipPath="url(#eval-below)">
+              <polygon points={`0,50 ${line} 100,50`} fill="url(#eval-negative-fill)" />
+              <polyline
+                points={line}
+                fill="none"
+                stroke="#cb4a40"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          </svg>
+
+          {hover !== null && (
+            <div
+              className="pointer-events-none absolute inset-y-0 w-px bg-[var(--muted)]/55"
+              style={{ left: `${x(hover)}%` }}
+            />
+          )}
+
           <div
-            className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--panel)]"
-            style={{
-              left: `${x(hover)}%`,
-              top: `${y(evals[hover] ?? 0)}%`,
-              background:
-                (hover > 0 && grades[hover - 1]
-                  ? LABEL_STYLES[grades[hover - 1] as MoveLabel].color
-                  : "var(--accent)"),
-            }}
+            className="pointer-events-none absolute inset-y-0 w-px bg-[var(--text)]/35"
+            style={{ left: `${x(at)}%` }}
           />
-        )}
 
-        {grades.map((grade, index) =>
-          grade && GRAPH_DOTS.includes(grade) ? (
-            <button
-              key={index}
-              onClick={(event) => {
-                event.stopPropagation();
-                onJump(index + 1);
-              }}
-              aria-label={LABEL_STYLES[grade].label}
-              className="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-black/40"
+          {hover !== null && (
+            <div
+              className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--panel)] shadow-sm"
               style={{
-                left: `${x(index + 1)}%`,
-                top: `${y(evals[index + 1] ?? 0)}%`,
-                background: LABEL_STYLES[grade].color,
+                left: `${x(hover)}%`,
+                top: `${y(evals[hover] ?? 0)}%`,
+                background:
+                  (hover > 0 && grades[hover - 1]
+                    ? LABEL_STYLES[grades[hover - 1] as MoveLabel].color
+                    : "var(--accent)"),
               }}
             />
-          ) : null,
-        )}
+          )}
+
+          {grades.map((grade, index) =>
+            grade && GRAPH_DOTS.includes(grade) ? (
+              <button
+                key={index}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onJump(index + 1);
+                }}
+                aria-label={LABEL_STYLES[grade].label}
+                className="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-black/30 transition-transform hover:scale-125"
+                style={{
+                  left: `${x(index + 1)}%`,
+                  top: `${y(evals[index + 1] ?? 0)}%`,
+                  background: LABEL_STYLES[grade].color,
+                }}
+              />
+            ) : null,
+          )}
+        </div>
+      </div>
+
+      <div className="relative mt-1 h-4 pl-[30px] text-[9px] tabular-nums text-[var(--muted)]">
+        {moveTicks.map((tick, index) => (
+          <span
+            key={tick}
+            className="absolute -translate-x-1/2"
+            style={{ left: `${x(tick)}%` }}
+          >
+            {index === 0 ? 0 : index === 4 ? Math.ceil(total / 2) : Math.ceil(tick / 2)}
+          </span>
+        ))}
       </div>
     </div>
   );
