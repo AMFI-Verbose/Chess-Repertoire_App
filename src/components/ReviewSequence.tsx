@@ -1516,6 +1516,7 @@ function EvalGraph({
   const activeMove = activeIndex > 0 ? moves[activeIndex - 1] : null;
   const activeGrade = activeIndex > 0 ? grades[activeIndex - 1] : null;
   const activeCp = evals[activeIndex] ?? null;
+  const hoverY = hover !== null ? y(evals[hover] ?? 0) : 0;
 
   const yLines = [800, 400, 0, -400, -800];
   const moveTicks = Array.from({ length: 5 }, (_, index) => Math.round((total * index) / 4));
@@ -1529,7 +1530,7 @@ function EvalGraph({
   return (
     <div className="w-full max-w-[620px]">
       <div className="mb-1.5 flex items-center justify-between gap-3 px-1 text-[10px] text-[var(--muted)]">
-        <span className="uppercase tracking-wider">Evaluation</span>
+        <span className="uppercase tracking-wider">Evaluation · centipawns</span>
         <span className="flex items-center gap-1.5 tabular-nums">
           {activeMove ? (
             <>
@@ -1559,11 +1560,11 @@ function EvalGraph({
       </div>
 
       <div className="flex gap-1.5">
-        <div className="relative h-[116px] w-6 shrink-0 sm:h-[132px]">
+        <div className="relative h-[124px] w-7 shrink-0 sm:h-[148px]">
           {yLines.map((cp) => (
             <span
               key={cp}
-              className="absolute right-0 -translate-y-1/2 font-mono text-[9px] leading-none text-[var(--muted)]"
+              className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none text-[var(--muted)]"
               style={{ top: `${y(cp)}%` }}
             >
               {cp > 0 ? `+${Math.round(cp / 100)}` : cp < 0 ? `−${Math.abs(cp / 100)}` : "0"}
@@ -1572,7 +1573,7 @@ function EvalGraph({
         </div>
 
         <div
-          className="relative h-[116px] flex-1 cursor-crosshair touch-none overflow-hidden rounded-lg border border-[var(--line)] sm:h-[132px]"
+          className="relative h-[124px] flex-1 cursor-crosshair touch-none rounded-lg border border-[var(--line)] sm:h-[148px]"
           onPointerMove={(event) =>
             setHover(indexAt(event.clientX, event.currentTarget))
           }
@@ -1588,13 +1589,28 @@ function EvalGraph({
             className="absolute inset-0 h-full w-full"
           >
             <defs>
-              <linearGradient id="eval-positive-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#629924" stopOpacity="0.28" />
-                <stop offset="1" stopColor="#629924" stopOpacity="0.04" />
+              <linearGradient
+                id="eval-positive-fill"
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="50"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0" stopColor="#629924" stopOpacity="0.06" />
+                <stop offset="0.65" stopColor="#629924" stopOpacity="0.18" />
+                <stop offset="1" stopColor="#629924" stopOpacity="0.34" />
               </linearGradient>
-              <linearGradient id="eval-negative-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#cb4a40" stopOpacity="0.05" />
-                <stop offset="1" stopColor="#cb4a40" stopOpacity="0.2" />
+              <linearGradient
+                id="eval-negative-fill"
+                x1="0"
+                y1="50"
+                x2="0"
+                y2="100"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0" stopColor="#cb4a40" stopOpacity="0.04" />
+                <stop offset="1" stopColor="#cb4a40" stopOpacity="0.3" />
               </linearGradient>
               <clipPath id="eval-above">
                 <rect x="0" y="0" width="100" height="50" />
@@ -1688,8 +1704,39 @@ function EvalGraph({
             />
           )}
 
+          {hover !== null && activeMove && (
+            <div
+              className="pointer-events-none absolute z-10 flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1 text-[10px] shadow-md"
+              style={{
+                left: `${x(hover)}%`,
+                top: `${Math.min(80, Math.max(20, hoverY))}%`,
+                transform:
+                  x(hover) > 55
+                    ? "translate(calc(-100% - 10px), -50%)"
+                    : "translate(10px, -50%)",
+              }}
+            >
+              <span className="font-mono text-[var(--text)]">
+                {Math.ceil(activeMove.ply / 2)}
+                {activeMove.ply % 2 === 1 ? "." : "…"} {activeMove.san}
+              </span>
+              {activeGrade && (
+                <span
+                  className="rounded px-1 font-medium leading-4"
+                  style={{
+                    background: LABEL_STYLES[activeGrade].color,
+                    color: LABEL_STYLES[activeGrade].text,
+                  }}
+                >
+                  {LABEL_STYLES[activeGrade].glyph}
+                </span>
+              )}
+              <span className="font-mono font-semibold">{formatEval(activeCp)}</span>
+            </div>
+          )}
+
           {grades.map((grade, index) =>
-            grade && GRAPH_DOTS.includes(grade) ? (
+            grade && GRAPH_DOTS.includes(grade) && index + 1 !== hover ? (
               <button
                 key={index}
                 onClick={(event) => {
@@ -1697,7 +1744,7 @@ function EvalGraph({
                   onJump(index + 1);
                 }}
                 aria-label={LABEL_STYLES[grade].label}
-                className="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-black/30 transition-transform hover:scale-125"
+                className="absolute h-[6px] w-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-[var(--panel)] hover:scale-150"
                 style={{
                   left: `${x(index + 1)}%`,
                   top: `${y(evals[index + 1] ?? 0)}%`,

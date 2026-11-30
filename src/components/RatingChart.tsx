@@ -44,6 +44,7 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
   const [months, setMonths] = useState<1 | 3 | 12>(1);
   const [hidden, setHidden] = useState<string[]>([]);
   const [hover, setHover] = useState<{ t: number; x: number } | null>(null);
+  const [focus, setFocus] = useState<string | null>(null);
   const [width, setWidth] = useState(760);
   const chartRef = useRef<HTMLDivElement>(null);
 
@@ -128,7 +129,11 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
   for (let value = bounds.min; value <= bounds.max + 0.01; value += bounds.step) {
     yTicks.push(Math.round(value));
   }
-  const xTicks = Array.from({ length: 5 }, (_, index) => start + ((now - start) * index) / 4);
+  const xTickCount = W < 520 ? 4 : W < 900 ? 5 : 7;
+  const xTicks = Array.from(
+    { length: xTickCount },
+    (_, index) => start + ((now - start) * index) / (xTickCount - 1),
+  );
 
   const hoverValues = hover
     ? prepared
@@ -160,14 +165,35 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
     const rect = event.currentTarget.getBoundingClientRect();
     const localX = ((event.clientX - rect.left) / rect.width) * W;
     const clamped = Math.min(W - PAD.right, Math.max(PAD.left, localX));
-    const t = start + ((clamped - PAD.left) / plotW) * (now - start);
-    setHover({ t, x: clamped });
+    const raw = start + ((clamped - PAD.left) / plotW) * (now - start);
+    // Snap the guide to the nearest recorded day so the crosshair always
+    // passes through real data instead of floating between samples.
+    let snapped = raw;
+    let distance = Number.POSITIVE_INFINITY;
+    for (const entry of prepared) {
+      for (const point of entry.points) {
+        const candidate = Math.abs(point.t - raw);
+        if (candidate < distance) {
+          distance = candidate;
+          snapped = point.t;
+        }
+      }
+    }
+    setHover({ t: snapped, x: x(snapped) });
   }
 
-  const tooltipWidth = 174;
+  const tooltipWidth = 162;
+  const tooltipHeight = 30 + hoverValues.length * 17;
   const tooltipLeft = hover
     ? Math.min(W - tooltipWidth - 8, Math.max(8, hover.x - tooltipWidth / 2))
     : 0;
+  const hitY = hoverValues.length
+    ? Math.min(...hoverValues.map((entry) => y(entry.point.rating)))
+    : PAD.top;
+  let tooltipTop = hitY - tooltipHeight - 14;
+  if (tooltipTop < 6) {
+    tooltipTop = Math.min(H - tooltipHeight - 6, hitY + 14);
+  }
 
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
@@ -257,7 +283,9 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
                 <text
                   x={x(tick)}
                   y={H - 10}
-                  textAnchor={index === 0 ? "start" : index === 4 ? "end" : "middle"}
+                  textAnchor={
+                    index === 0 ? "start" : index === xTickCount - 1 ? "end" : "middle"
+                  }
                   fontSize={11}
                   fill="var(--muted)"
                 >
@@ -274,8 +302,12 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
                 )
                 .join(" ");
               const last = entry.points[entry.points.length - 1];
+              const dimmed = focus !== null && focus !== entry.category;
               return (
-                <g key={entry.category}>
+                <g
+                  key={entry.category}
+                  opacity={dimmed ? 0.3 : 1}
+                >
                   <path
                     d={path}
                     fill="none"
@@ -284,6 +316,17 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
+                  {entry.points.length <= 20 &&
+                    entry.points.slice(0, -1).map((point, index) => (
+                      <circle
+                        key={`${entry.category}-${index}`}
+                        cx={x(point.t)}
+                        cy={y(point.rating)}
+                        r={2}
+                        fill={entry.color}
+                        opacity={0.75}
+                      />
+                    ))}
                   <circle
                     cx={x(last.t)}
                     cy={y(last.rating)}
@@ -341,10 +384,10 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
 
         {hover && hoverValues.length > 0 && (
           <div
-            className="pointer-events-none absolute top-3 z-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2 shadow-lg"
-            style={{ left: tooltipLeft, width: tooltipWidth }}
+            className="pointer-events-none absolute z-10 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 shadow-lg"
+            style={{ left: tooltipLeft, top: tooltipTop, width: tooltipWidth }}
           >
-            <p className="mb-1.5 border-b border-[var(--line)] pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">
+            <p className="mb-1 border-b border-[var(--line)] pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">
               {monthDay(hover.t)}
             </p>
             {hoverValues
@@ -390,6 +433,10 @@ export default function RatingChart({ series }: { series: RatingSeries[] }) {
             <button
               key={entry.category}
               disabled={!hasData}
+              onMouseEnter={() => hasData && setFocus(entry.category)}
+              onMouseLeave={() => setFocus(null)}
+              onFocus={() => hasData && setFocus(entry.category)}
+              onBlur={() => setFocus(null)}
               onClick={() =>
                 setHidden((current) =>
                   current.includes(entry.category)
