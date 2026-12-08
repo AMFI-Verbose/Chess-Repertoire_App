@@ -67,7 +67,13 @@ export function HandleForm({ handle }: { handle: string }) {
           <span className="text-sm text-[var(--muted)]">@</span>
           <input
             value={value}
-            onChange={(event) => setValue(event.target.value.toLowerCase())}
+            onChange={(event) => {
+              setValue(event.target.value.toLowerCase());
+              // A stale "that handle is reserved" next to a different value is
+              // worse than no feedback at all.
+              setError(null);
+              setMessage(null);
+            }}
             className={input}
             maxLength={20}
             pattern="[a-z0-9_]{3,20}"
@@ -79,6 +85,11 @@ export function HandleForm({ handle }: { handle: string }) {
         Shown on studies, notes and duels. Your profile URL changes with it, so
         links you already shared will stop working.
       </p>
+      {!/^[a-z0-9_]{3,20}$/.test(value) && (
+        <p className="text-[11px] text-[var(--muted)]">
+          3–20 characters: lowercase letters, digits or underscore.
+        </p>
+      )}
       <Notice error={error} message={message} />
       <div>
         <button type="submit" className={primary} disabled={busy || value === handle}>
