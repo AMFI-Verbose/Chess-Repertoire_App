@@ -33,6 +33,35 @@ button {
   cursor: pointer;
 }
 
+/* ---------- Keyboard focus ---------- */
+
+/* Most buttons here are custom-styled with hover states only, so tabbing was
+   invisible. One shared ring keeps mouse users unaffected (:focus-visible). */
+:where(a, button, summary, [role="button"], input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Board squares get a ring too, but drawn inside so it can't be clipped. */
+[id="repertoire-board"] [role="button"]:focus-visible,
+[id="review-board"] [role="button"]:focus-visible,
+[id="play-board"] [role="button"]:focus-visible {
+  outline-offset: -3px;
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Keep the board crisp: no text selection while dragging pieces around. */
 [id="repertoire-board"],
 [id="play-board"],

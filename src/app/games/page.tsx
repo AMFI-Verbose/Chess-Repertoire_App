@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { prisma } from "@/lib/prisma";
 import { deleteGame } from "@/app/actions";
+import DeleteGameButton from "@/components/DeleteGameButton";
 import { botById, opponentLabel } from "@/lib/bots";
 import { pgnHeader } from "@/lib/chess";
 
@@ -208,13 +209,15 @@ export default async function GamesPage() {
                 </Link>
 
                 <form action={deleteGame.bind(null, game.id)}>
-                  <button
-                    type="submit"
-                    className="rounded-lg px-2 py-1 text-[11px] text-[var(--muted)] transition hover:text-[#e0564b]"
-                    aria-label="Delete game"
-                  >
-                    Delete
-                  </button>
+                  <DeleteGameButton
+                    label={
+                      game.kind === "import"
+                        ? `${pgnHeader(game.pgn, "White") || "White"} vs ${
+                            pgnHeader(game.pgn, "Black") || "Black"
+                          }`
+                        : `the game against ${opponentLabel(game.botId, game.level)}`
+                    }
+                  />
                 </form>
               </li>
             );

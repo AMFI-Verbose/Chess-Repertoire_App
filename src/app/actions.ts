@@ -30,6 +30,22 @@ import {
   recordPuzzleAttemptForUser,
 } from "@/lib/player-ratings";
 
+/**
+ * Games are personal. Anyone may read one, but only its owner may rewrite the
+ * review or delete it. Games saved before accounts owned them have no owner:
+ * a signed-in visitor may act on those, otherwise they would be immutable.
+ */
+async function canWriteGame(gameId: string): Promise<boolean> {
+  const viewer = await getViewer();
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    select: { userId: true },
+  });
+  if (!game) return false;
+  if (game.userId) return game.userId === viewer?.id;
+  return Boolean(viewer);
+}
+
 type DbNode = {
   id: string;
   parentId: string | null;
@@ -1449,11 +1465,8 @@ export async function saveGameAnalysis(input: {
   gameId: string;
   analysis: string;
 }): Promise<void> {
-  const game = await prisma.game.findUnique({
-    where: { id: input.gameId },
-    select: { id: true },
-  });
-  if (!game) return;
+  // A stranger reviewing a public game keeps the verdict in their browser.
+  if (!(await canWriteGame(input.gameId))) return;
 
   await prisma.game.update({
     where: { id: input.gameId },
@@ -1571,6 +1584,7 @@ export async function clearAnalysisTree(gameId: string): Promise<void> {
 }
 
 export async function deleteGame(gameId: string): Promise<void> {
+  if (!(await canWriteGame(gameId))) return;
   await prisma.game.deleteMany({ where: { id: gameId } });
   revalidatePath("/games");
   revalidatePath("/");
