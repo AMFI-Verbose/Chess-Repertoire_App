@@ -250,7 +250,9 @@ export default async function GamesPage({
                   {style.label}
                 </span>
 
-                <span className="min-w-0 flex-1">
+                {/* min width, not min-w-0: with several chips to the right the
+                    title column used to shrink to one letter per line. */}
+                <span className="min-w-[140px] flex-1">
                   <Link
                     href={`/games/${game.id}`}
                     className="block truncate text-sm font-medium hover:text-[var(--accent)]"
@@ -287,7 +289,7 @@ export default async function GamesPage({
                     {yourAccuracy.toFixed(1)}% accuracy
                   </span>
                 ) : (
-                  <span className="text-[11px] text-[var(--muted)]">
+                  <span className="whitespace-nowrap rounded-full border border-dashed border-[var(--line)] px-2 py-0.5 text-[10.5px] text-[var(--muted)]">
                     {analysis ? "book only" : "not reviewed"}
                   </span>
                 )}
