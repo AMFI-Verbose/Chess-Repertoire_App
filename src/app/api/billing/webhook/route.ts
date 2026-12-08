@@ -1,0 +1,115 @@
+import { NextResponse } from "next/server";
+
+import { prisma } from "@/lib/prisma";
+import { syncSubscription, verifyStripeSignature } from "@/lib/billing";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Stripe webhook. This is the only place a real payment turns into access, so
+ * it verifies the signature against the raw body before reading anything.
+ *
+ * Handled events:
+ *   checkout.session.completed            first payment, subscription is live
+ *   customer.subscription.created|updated renewals, plan changes, cancellations
+ *   customer.subscription.deleted         the subscription is over
+ *
+ * Everything else is acknowledged with 200 so Stripe stops retrying.
+ */
+
+type StripeSubscription = {
+  id: string;
+  status: string;
+  current_period_end?: number;
+  cancel_at_period_end?: boolean;
+  customer?: string;
+  metadata?: { userId?: string };
+  items?: { data?: { price?: { id?: string } }[] };
+};
+
+type StripeCheckoutSession = {
+  client_reference_id?: string | null;
+  subscription?: string | null;
+  customer?: string | null;
+  metadata?: { userId?: string };
+};
+
+function intervalForPriceId(priceId: string | undefined): string {
+  if (!priceId) return "monthly";
+  return priceId === process.env.STRIPE_PRICE_YEARLY ? "yearly" : "monthly";
+}
+
+export async function POST(request: Request) {
+  const payload = await request.text();
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const signature = request.headers.get("stripe-signature");
+
+  if (!(await verifyStripeSignature(payload, signature, secret))) {
+    return NextResponse.json({ error: "Bad signature." }, { status: 400 });
+  }
+
+  let event: { id?: string; type?: string; data?: { object?: unknown } };
+  try {
+    event = JSON.parse(payload);
+  } catch {
+    return NextResponse.json({ error: "Bad JSON." }, { status: 400 });
+  }
+
+  const type = event.type ?? "";
+  const object = event.data?.object as StripeSubscription & StripeCheckoutSession;
+
+  try {
+    if (type === "checkout.session.completed") {
+      const userId = object.client_reference_id ?? object.metadata?.userId;
+      if (userId) {
+        await syncSubscription({
+          userId,
+          status: "active",
+          provider: "stripe",
+          providerCustomerId: object.customer ?? null,
+          providerSubscriptionId: object.subscription ?? null,
+        });
+      }
+    }
+
+    if (
+      type === "customer.subscription.created" ||
+      type === "customer.subscription.updated" ||
+      type === "customer.subscription.deleted"
+    ) {
+      const subscription = object as StripeSubscription;
+      const userId =
+        subscription.metadata?.userId ??
+        (
+          await prisma.subscription.findFirst({
+            where: { providerSubscriptionId: subscription.id },
+            select: { userId: true },
+          })
+        )?.userId;
+
+      if (userId) {
+        const ended = type === "customer.subscription.deleted";
+        await syncSubscription({
+          userId,
+          // A deleted subscription keeps "canceled" so Settings can still show
+          // when access stopped; active-ness is decided by status and period.
+          status: ended ? "canceled" : subscription.status,
+          interval: intervalForPriceId(subscription.items?.data?.[0]?.price?.id),
+          provider: "stripe",
+          providerCustomerId: subscription.customer ?? null,
+          providerSubscriptionId: subscription.id,
+          currentPeriodEnd: subscription.current_period_end
+            ? new Date(subscription.current_period_end * 1000)
+            : null,
+          cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+        });
+      }
+    }
+  } catch (error) {
+    // A 500 makes Stripe retry, which is what we want if the database blinked.
+    console.error("[billing] webhook failed:", type, error);
+    return NextResponse.json({ error: "Handler failed." }, { status: 500 });
+  }
+
+  return NextResponse.json({ received: true });
+}

@@ -43,7 +43,7 @@ function PendingAware({ children }: { children: React.ReactNode }) {
 export default function AppNav({
   user,
 }: {
-  user: { handle: string; emailVerified: boolean } | null;
+  user: { handle: string; emailVerified: boolean; pro: boolean } | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -162,12 +162,26 @@ export default function AppNav({
                 title={`Open @${user.handle}'s profile`}
               >
                 @{user.handle}
+                {user.pro && (
+                  <span
+                    className="ml-1 rounded bg-[var(--accent)]/15 px-1 py-0.5 align-middle text-[9px] font-semibold uppercase tracking-wider text-[var(--accent)]"
+                    title="Pro — every chapter unlocked"
+                  >
+                    pro
+                  </span>
+                )}
                 {!user.emailVerified && (
                   <span
                     className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle"
                     title="Email not confirmed — publishing is locked"
                   />
                 )}
+              </Link>
+              <Link
+                href={user.pro ? "/settings" : "/pricing"}
+                className="rounded-md px-2 py-1.5 text-xs text-[var(--muted)] transition hover:text-[var(--text)]"
+              >
+                {user.pro ? "Settings" : "Upgrade"}
               </Link>
               <button
                 onClick={async () => {

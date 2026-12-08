@@ -296,6 +296,7 @@ model User {
   ratingPoints   RatingPoint[]
   games          Game[]
   puzzleAttempts PuzzleAttempt[]
+  subscription   Subscription?
 }
 
 /// One rating per account per time-control family. Puzzle is the same table,
@@ -334,6 +335,8 @@ model RatingPoint {
 model Session {
   id        String   @id
   userId    String
+  /// Trimmed user agent, so Settings can name the device a session belongs to.
+  userAgent String?
   expiresAt DateTime
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -346,6 +349,10 @@ model EmailToken {
   id        String   @id @default(cuid())
   token     String   @unique
   userId    String
+  /// "verify" | "reset" | "email" — what clicking the link should do.
+  kind      String   @default("verify")
+  /// Pending address for kind="email"; ignored otherwise.
+  email     String?
   expiresAt DateTime
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -413,4 +420,28 @@ model TournamentEntry {
 
   @@unique([tournamentId, userId])
   @@index([tournamentId, score])
+}
+
+/// One row per account with a paid plan. Free accounts simply have no row, so
+/// "is this user Pro" is a single lookup rather than a flag that can drift.
+model Subscription {
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "pro" today; the column exists so the paywall can grow a second tier.
+  plan                   String    @default("pro")
+  /// "monthly" | "yearly"
+  interval               String    @default("monthly")
+  /// "active" | "trialing" | "past_due" | "canceled" | "incomplete"
+  status                 String    @default("active")
+  /// "stripe" | "dev" (local grant) | "grant" (manual)
+  provider               String    @default("dev")
+  providerCustomerId     String?
+  providerSubscriptionId String?   @unique
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@index([status])
 }

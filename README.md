@@ -29,10 +29,11 @@ deep-link into the puzzle trainer, filtered to that pattern
 (`/puzzles?theme=fork`).
 
 Progress lives in `localStorage` — completed lessons, XP per lesson, a daily
-streak, and the Pro entitlement. The Pro shelf (advanced mates, endgames,
-openings) is gated by that flag rather than hard-coded: billing is not wired, so
-the overview exposes a preview switch that shows exactly what a paywall would
-lock.
+streak. The Pro entitlement does **not**: it is a `Subscription` row, decided on
+the server (`getViewer().pro`) and enforced in `/learn/[id]`, so the paid
+chapters cannot be opened by editing anything in the browser. The overview shows
+locked chapters as locked; the lesson page shows the lesson's own starting
+position behind a Pro card.
 
 Every lesson is replayed by `scripts/check-lessons.mts` before every build —
 illegal moves, a mate that is not mate, or `say` text that is missing fails the
@@ -199,6 +200,57 @@ has accounts and a live feed:
 
 The community index filters by source (All / Lichess / Players), by author, and
 sorts by newest, most discussed or A–Z.
+
+### Your account
+
+`/settings` is the whole account, in one page and in sections:
+
+- **Handle** — 20 characters, letters/digits/`_`/`-`; a small blacklist keeps
+  names like `admin`, `api`, `pricing` or `stockfish` out of the URL space. The
+  old profile path 404s afterwards, which the form says before you save.
+- **Email** — the address is what signs you in, so changing it is a two-step:
+  a one-hour link goes to the **new** address, and only clicking it moves the
+  account. Unconfirmed addresses show a `resend` link instead of hiding the
+  problem.
+- **Password** — needs the current one, then signs out every other device but
+  the one you are on.
+- **Devices** — every session, labelled from its user agent ("Chrome on macOS"),
+  with "sign out other devices".
+- **Delete** — types your handle and password. Refused while you are in a live
+  duel, so deleting an account cannot swallow an opponent's game in progress.
+
+`/forgot` mails a one-hour, single-use reset link; using it changes the password
+and drops every session, so a stolen cookie dies with the old password. Every
+one of these endpoints is rate-limited per IP and per account.
+
+Mail has three transports in `src/lib/mail.ts`: Resend, SMTP, or — with neither
+configured — a development fallback that prints the link and hands it back to the
+page, so the flows are testable with no mail server at all. Messages are
+verification, reset, email change and a short welcome after confirmation.
+
+### Billing
+
+One paid plan, two prices: **Pro** at $6/month or $48/year (two months free).
+Games, reviews, drills and the first three chapters of the course stay free, so
+the paywall sits in front of the part that takes weeks rather than the part
+people try first.
+
+- `Subscription` is the only entitlement row (`plan`, `interval`, `status`,
+  `provider`, `currentPeriodEnd`, `cancelAtPeriodEnd`). `getViewer().pro` reads
+  it for every server render, and `/learn/[id]` refuses a Pro lesson without it.
+- `/pricing` starts a Stripe Checkout Session through `/api/billing/checkout`;
+  `/api/billing/portal` opens Stripe's hosted portal for cards, invoices and
+  cancellation. No card data ever touches this app.
+- `/api/billing/webhook` is the only writer of a real subscription. It verifies
+  the signature over the raw body (WebCrypto HMAC, five-minute tolerance,
+  constant-time compare) and handles `checkout.session.completed` and
+  `customer.subscription.created/updated/deleted`. Failures return 500 so Stripe
+  retries.
+- With no Stripe keys a local install grants Pro through a **dev grant**
+  (`ALLOW_DEV_BILLING=1` on a production build, automatic outside it), and
+  Settings offers "End local grant" so the free experience can be walked again.
+  A misconfigured deploy cannot hand out Pro: the grant is off by default in
+  production.
 
 ### The puzzle library
 

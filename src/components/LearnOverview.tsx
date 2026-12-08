@@ -6,41 +6,28 @@ import Link from "next/link";
 import { CHAPTERS, LESSONS, lessonById, totalMinutes } from "@/lib/learn";
 import {
   loadProgress,
-  saveProgress,
   streakDays,
   totalXp,
   type LearnProgress,
 } from "@/lib/learnProgress";
 
-export default function LearnOverview() {
+export default function LearnOverview({ pro }: { pro: boolean }) {
   const [progress, setProgress] = useState<LearnProgress | null>(null);
-  const [locked, setLocked] = useState<string | null>(null);
 
   useEffect(() => {
     setProgress(loadProgress());
   }, []);
-
-  function update(next: LearnProgress) {
-    saveProgress(next);
-    setProgress(next);
-  }
 
   const done = useMemo(() => progress?.completed ?? [], [progress]);
   const completedCount = LESSONS.filter((lesson) => done.includes(lesson.id)).length;
   const xp = useMemo(() => totalXp(done, LESSONS), [done]);
   const streak = progress ? streakDays(progress.days) : 0;
   const nextLesson = LESSONS.find((lesson) => !done.includes(lesson.id)) ?? LESSONS[0];
-  const pro = progress?.pro ?? true;
 
   const minutesLeft = LESSONS.filter((lesson) => !done.includes(lesson.id)).reduce(
     (sum, lesson) => sum + lesson.minutes,
     0,
   );
-
-  function togglePro() {
-    if (!progress) return;
-    update({ ...progress, pro: !progress.pro });
-  }
 
   return (
     <main className="mx-auto w-full max-w-6xl 2xl:max-w-[1440px] px-6 py-8">
@@ -108,40 +95,31 @@ export default function LearnOverview() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-medium">
-              Pro chapters {pro ? "preview — unlocked on this device" : "locked"}
+              Pro chapters {pro ? "unlocked" : "locked"}
             </p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--muted)]">
-              Chapter 4–5 and the advanced mates are the paid shelf: endgame
+            <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--muted)]">
+              Chapters 4–5 and the advanced mates are the paid shelf: endgame
               technique, opening plans, and the coach drills that go with them.
-              Billing is not wired yet, so this switch is the gate it will use.
+              Three chapters are free, so you can judge the teaching before paying.
             </p>
           </div>
-          <button
-            onClick={togglePro}
-            className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs transition hover:border-[var(--accent)]"
-          >
-            {pro ? "Lock Pro (see the paywall)" : "Unlock preview"}
-          </button>
+          {pro ? (
+            <Link
+              href="/settings"
+              className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs transition hover:border-[var(--accent)]"
+            >
+              Manage plan
+            </Link>
+          ) : (
+            <Link
+              href="/pricing"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[#0b1602] transition hover:opacity-90"
+            >
+              Unlock Pro →
+            </Link>
+          )}
         </div>
       </section>
-
-      {locked && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--panel-2)] px-4 py-3">
-          <p className="text-xs">
-            <span className="font-medium">{locked}</span> is part of Pro. Turn the
-            preview on above to play it.
-          </p>
-          <button
-            onClick={() => {
-              togglePro();
-              setLocked(null);
-            }}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[#0b1602]"
-          >
-            Unlock preview
-          </button>
-        </div>
-      )}
 
       <div className="flex flex-col gap-7">
         {CHAPTERS.map((chapter, chapterIndex) => {
@@ -203,13 +181,13 @@ export default function LearnOverview() {
                   );
 
                   return isLocked ? (
-                    <button
+                    <Link
                       key={lesson.id}
-                      onClick={() => setLocked(lesson.title)}
-                      className="rounded-xl border border-[var(--line)] bg-[var(--panel)]/60 px-4 py-3 text-left opacity-80 transition hover:border-[var(--muted)]"
+                      href="/pricing"
+                      className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--panel)]/60 px-4 py-3 opacity-80 transition hover:border-[var(--accent)]"
                     >
                       {card}
-                    </button>
+                    </Link>
                   ) : (
                     <Link
                       key={lesson.id}

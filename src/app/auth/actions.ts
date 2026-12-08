@@ -12,7 +12,12 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { sendVerificationEmail } from "@/lib/mail";
+import {
+  consumeResetToken,
+  peekResetToken,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+} from "@/lib/mail";
 
 export type AuthResult =
   | { ok: true; devLink?: string; message?: string }
@@ -138,4 +143,53 @@ export async function resendVerification(): Promise<AuthResult> {
 export async function signOutAction(): Promise<void> {
   await endSession();
   revalidatePath("/community");
+}
+
+/**
+ * Start a password reset. The reply never says whether the address exists:
+ * the same message covers both cases, and only a real account gets an email.
+ */
+export async function requestPasswordReset(input: {
+  email: string;
+}): Promise<AuthResult> {
+  const ip = await clientIp();
+  const byIp = await rateLimit(`reset:ip:${ip}`, 6, 60 * 60);
+  if (!byIp.ok) return limited(byIp.retryAfterSeconds, "reset");
+
+  const email = input.email.trim().toLowerCase();
+  if (!EMAIL.test(email)) return { ok: true };
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, email: true },
+  });
+  if (!user) return { ok: true };
+
+  const byUser = await rateLimit(`reset:user:${user.id}`, 3, 60 * 60);
+  if (!byUser.ok) return limited(byUser.retryAfterSeconds, "reset");
+
+  const delivery = await sendPasswordResetEmail(user.id, user.email);
+  // devLink is only ever populated when no mail transport is configured, which
+  // is a local install; it saves opening the server log.
+  return { ok: true, devLink: delivery.devLink };
+}
+
+/** Spend the reset token and store the new password. */
+export async function resetPassword(input: {
+  token: string;
+  password: string;
+}): Promise<AuthResult> {
+  const ip = await clientIp();
+  const gate = await rateLimit(`reset:submit:${ip}`, 10, 60 * 60);
+  if (!gate.ok) return limited(gate.retryAfterSeconds, "reset");
+
+  if (!(await peekResetToken(input.token))) {
+    return { ok: false, error: "This reset link has expired. Ask for a new one." };
+  }
+  if (input.password.length < 8) return { ok: false, error: MESSAGES.short };
+
+  const done = await consumeResetToken(input.token, hashPassword(input.password));
+  if (!done) return { ok: false, error: "This reset link has expired. Ask for a new one." };
+
+  return { ok: true, message: "Password updated. Sign in with the new one." };
 }
