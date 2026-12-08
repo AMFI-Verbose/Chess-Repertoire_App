@@ -16,6 +16,12 @@ import { getTrainOverview } from "@/app/train/actions";
 // Read from the database on every request — never serve a stale cached page.
 export const dynamic = "force-dynamic";
 
+export const metadata = {
+  title: "Repertoire — Chess Opening Trainer",
+  description:
+    "Your dashboard: repertoire drills, playable opponents, live arenas and the games you still have to review.",
+};
+
 export default async function DashboardPage() {
   // Real Lichess arenas and the recurring club series, refreshed at most
   // every ten minutes; the club schedule fills itself.

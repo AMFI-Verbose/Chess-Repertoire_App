@@ -5,8 +5,18 @@ import { deleteGame } from "@/app/actions";
 import DeleteGameButton from "@/components/DeleteGameButton";
 import { botById, opponentLabel } from "@/lib/bots";
 import { pgnHeader } from "@/lib/chess";
+import { getViewer } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = { title: "Your games · Chess Repertoire" };
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "win", label: "Wins" },
+  { id: "draw", label: "Draws" },
+  { id: "loss", label: "Losses" },
+] as const;
 
 const RESULT_STYLE: Record<string, { label: string; color: string; text: string }> = {
   win: { label: "Win", color: "#81b64c", text: "#0b1602" },
@@ -40,12 +50,33 @@ function parseAnalysis(raw: string | null): Analysis | null {
   }
 }
 
-export default async function GamesPage() {
+export default async function GamesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ result?: string; q?: string }>;
+}) {
+  const [{ result, q }, viewer] = await Promise.all([searchParams, getViewer()]);
+  const filter = FILTERS.some((entry) => entry.id === result) ? result! : "all";
+  const needle = (q ?? "").trim().toLowerCase();
+
   const games = await prisma.game.findMany({
     orderBy: { createdAt: "desc" },
     take: 100,
     include: { _count: { select: { mistakes: true } } },
   });
+
+  // Opponents live in two places: the PGN headers of imported/challenge games
+  // and the bot table for engine games. Search both so one box covers all.
+  const searchText = (game: (typeof games)[number]) =>
+    game.kind === "engine"
+      ? opponentLabel(game.botId, game.level).toLowerCase()
+      : `${pgnHeader(game.pgn, "White")} ${pgnHeader(game.pgn, "Black")}`.toLowerCase();
+
+  const visible = games.filter(
+    (game) =>
+      (filter === "all" || game.result === filter) &&
+      (needle === "" || searchText(game).includes(needle)),
+  );
 
   const wins = games.filter((game) => game.result === "win").length;
   const draws = games.filter((game) => game.result === "draw").length;
@@ -97,6 +128,52 @@ export default async function GamesPage() {
         ))}
       </div>
 
+      {games.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-1">
+            {FILTERS.map((entry) => (
+              <Link
+                key={entry.id}
+                href={{
+                  pathname: "/games",
+                  query: {
+                    ...(entry.id === "all" ? {} : { result: entry.id }),
+                    ...(needle ? { q } : {}),
+                  },
+                }}
+                aria-current={filter === entry.id ? "true" : undefined}
+                className={`rounded-md px-2.5 py-1 text-[11px] transition ${
+                  filter === entry.id
+                    ? "bg-[var(--accent)] text-[#0b1602] font-medium"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                {entry.label}
+              </Link>
+            ))}
+          </div>
+          <form className="flex items-center gap-2" action="/games">
+            {filter !== "all" && <input type="hidden" name="result" value={filter} />}
+            <input
+              type="search"
+              name="q"
+              defaultValue={q ?? ""}
+              placeholder="Search opponent"
+              aria-label="Search games by opponent"
+              className="w-40 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-[11px] outline-none transition focus:border-[var(--accent)]"
+            />
+          </form>
+          {(filter !== "all" || needle) && (
+            <span className="text-[11px] text-[var(--muted)]">
+              {visible.length} of {games.length} ·{" "}
+              <Link href="/games" className="underline">
+                clear
+              </Link>
+            </span>
+          )}
+        </div>
+      )}
+
       {games.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--line)] p-10 text-center">
           <p className="text-sm text-[var(--muted)]">
@@ -110,10 +187,24 @@ export default async function GamesPage() {
             Play a character
           </Link>
         </div>
+      ) : visible.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[var(--line)] p-10 text-center">
+          <p className="text-sm text-[var(--muted)]">
+            No games match {needle ? `“${q}”` : "this filter"}.
+          </p>
+          <Link href="/games" className="mt-4 inline-block text-xs underline">
+            Clear the filter
+          </Link>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2">
-          {games.map((game) => {
+          {visible.map((game) => {
             const style = RESULT_STYLE[game.result] ?? RESULT_STYLE.draw;
+            // Only the account that played a game may delete it; games from
+            // before accounts owned them stay open to any signed-in player.
+            const canDelete = game.userId
+              ? game.userId === viewer?.id
+              : Boolean(viewer);
             const analysis = parseAnalysis(game.analysis);
             // Accuracy only exists for moves the engine could actually judge —
             // a game that never left the opening book has nothing to score.
@@ -208,7 +299,8 @@ export default async function GamesPage() {
                   Review →
                 </Link>
 
-                <form action={deleteGame.bind(null, game.id)}>
+                {canDelete && (
+                  <form action={deleteGame.bind(null, game.id)}>
                   <DeleteGameButton
                     label={
                       game.kind !== "engine"
@@ -218,7 +310,8 @@ export default async function GamesPage() {
                         : `the game against ${opponentLabel(game.botId, game.level)}`
                     }
                   />
-                </form>
+                  </form>
+                )}
               </li>
             );
           })}
