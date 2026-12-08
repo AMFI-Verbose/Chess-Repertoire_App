@@ -54,7 +54,7 @@ creates the session; the browser returning to `/settings` proves nothing.
 
 ```bash
 stripe login                      # one browser approval, once
-stripe listen --forward-to localhost:3000/api/billing/webhook
+npm run stripe:listen             # same events, same endpoint, one command
 # → Ready! Your webhook signing secret is whsec_...   ← put this in .env
 ```
 
@@ -99,6 +99,13 @@ same event twice writes the same row.
 `ALLOW_DEV_BILLING=1` on a production build lets anyone grant themselves Pro
 from `/pricing` with no card. It exists for demos and staging, and the local
 grant button says so plainly (`End local grant` in Settings).
+
+## One API-version detail
+
+`current_period_end` moved off the subscription object onto its items. The
+webhook reads both shapes, so a renewal date written before or after that change
+is the same value; a handler that only reads `subscription.current_period_end`
+silently stores a null date on current API versions.
 
 ## Checking it without a browser
 

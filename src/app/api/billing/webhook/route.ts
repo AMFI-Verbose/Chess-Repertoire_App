@@ -20,12 +20,29 @@ export const dynamic = "force-dynamic";
 type StripeSubscription = {
   id: string;
   status: string;
+  /**
+   * Older API versions put the period on the subscription; 2025-03-31 and later
+   * moved it onto each item. Both shapes are read, so an account created before
+   * or after that change shows the same renewal date.
+   */
   current_period_end?: number;
   cancel_at_period_end?: boolean;
   customer?: string;
   metadata?: { userId?: string };
-  items?: { data?: { price?: { id?: string } }[] };
+  items?: {
+    data?: {
+      current_period_end?: number;
+      price?: { id?: string };
+    }[];
+  };
 };
+
+function periodEndOf(subscription: StripeSubscription): Date | null {
+  const seconds =
+    subscription.current_period_end ??
+    subscription.items?.data?.[0]?.current_period_end;
+  return seconds ? new Date(seconds * 1000) : null;
+}
 
 type StripeCheckoutSession = {
   client_reference_id?: string | null;
@@ -98,9 +115,7 @@ export async function POST(request: Request) {
           provider: "stripe",
           providerCustomerId: subscription.customer ?? null,
           providerSubscriptionId: subscription.id,
-          currentPeriodEnd: subscription.current_period_end
-            ? new Date(subscription.current_period_end * 1000)
-            : null,
+          currentPeriodEnd: periodEndOf(subscription),
           cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
         });
       }

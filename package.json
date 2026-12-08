@@ -21,7 +21,8 @@
     "lichess:import": "node scripts/import-lichess.mjs --count=10",
     "db:deploy": "prisma migrate deploy",
     "stripe:setup": "node scripts/stripe-setup.mjs",
-    "check:learn": "tsx scripts/check-learn-progress.mts"
+    "check:learn": "tsx scripts/check-learn-progress.mts",
+    "stripe:listen": "stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:3000/api/billing/webhook"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
