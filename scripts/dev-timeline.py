@@ -182,7 +182,11 @@ def dashed_rect(draw: ImageDraw.ImageDraw, box, radius: int, fill: str, dash: in
 def main() -> None:
     items = commits()
     n_files, n_lines = stats()
-    now = dt.datetime.now().strftime("%d %b %Y, %H:%M")
+    # Anchor the stamp to the newest commit rather than the wall clock: the
+    # post-commit hook regenerates this file after every commit, and a live
+    # timestamp made the PNG differ by a few bytes forever, so the working tree
+    # was never clean and every commit carried a noise image.
+    now = items[0]["when"].strftime("%d %b %Y, %H:%M") if items else "—"
 
     header_h = 250 * S
     row_h = 46 * S
@@ -221,7 +225,7 @@ def main() -> None:
         d.text((x + 13 * S, 166 * S), chip, font=F_META, fill=COL["muted"])
         x += w + 10 * S
 
-    d.text((W - MARGIN, 160 * S), f"updated {now}", font=F_META, fill=COL["muted"], anchor="ra")
+    d.text((W - MARGIN, 160 * S), f"history to {now}", font=F_META, fill=COL["muted"], anchor="ra")
 
     # ---- phases -------------------------------------------------------------
     y = header_h
