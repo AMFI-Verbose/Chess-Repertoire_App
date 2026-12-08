@@ -85,6 +85,24 @@ Start a game in one of three ways on **Play**: click a quick-pairing tile (1+0 �
 
 The review is the full analysis station: every move carries a grade badge **on the square the piece landed on** (?!, ??, !, !!), an eval number in the move list, a green arrow to the move that should have been played, and an eval graph whose coloured dots mark every blunder, mistake, inaccuracy, Great and Brilliant — click any point to jump there. `?ply=6` on a game URL opens it already on the sixth move.
 
+### Analyse mode
+
+The **Analyse** tab turns the review into a scratch board without touching the
+game: the board is rooted at the current review ply (`from move N`), you can try
+any move, and each try becomes a branch. Same parent + same move reuses the
+existing node instead of duplicating it, so a line can be walked back and forth
+with **Undo / Redo / Start**. A third Stockfish worker searches the analysed
+position (MultiPV 3, 500 ms) and shows White's eval, depth and the top three
+lines; clicking a line plays its first move, and the engine's choice is drawn on
+the board as a green arrow. Mistakes can be filtered to All / White / Black.
+
+**Branches are saved with the game.** Each review ply keeps its own set of
+lines in `Game.analysisTree` (JSON, written by a debounced server action that
+validates every node and checks that the viewer owns the game). Reopening the
+game restores the lines you left open — status shows `saved` — while a visitor
+exploring someone else's game sees `not saved` and keeps their lines locally.
+**Clear all** deletes the stored tree. The PGN is never rewritten.
+
 When a game ends, a card over the board offers **Analyse this game**, **Rematch** or **Study the position**. The stored game opens with every move graded — Book, Best, Excellent, Good, Inaccuracy, Mistake, Blunder, Great, Brilliant — plus accuracy and average centipawn loss per side.
 
 **Play** (`/play`, in the nav) is the front door: a *quick pairing* row that

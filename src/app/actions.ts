@@ -1474,6 +1474,102 @@ export async function saveGameAnalysis(input: {
   revalidatePath("/train/mistakes");
 }
 
+/**
+ * Save the analysis board's branches for a game.
+ *
+ * Analysis never rewrites the PGN, so this is the only thing that persists:
+ * a JSON map of review ply → the lines explored from that position. Every
+ * field is validated here because the client can send anything.
+ */
+export async function saveAnalysisTree(input: {
+  gameId: string;
+  tree: string;
+}): Promise<{ saved: boolean }> {
+  const viewer = await getViewer();
+
+  const game = await prisma.game.findUnique({
+    where: { id: input.gameId },
+    select: { id: true, userId: true, analysisTree: true },
+  });
+  if (!game) return { saved: false };
+  // A signed-in player may only write to their own games. Games saved before
+  // accounts owned them stay writable so old history still works.
+  if (game.userId && game.userId !== viewer?.id) return { saved: false };
+  if (input.tree.length > 120000) return { saved: false };
+
+  type WireNode = {
+    id?: string;
+    parentId?: string;
+    san?: string;
+    uci?: string;
+    fen?: string;
+    ply?: number;
+  };
+  let parsed: {
+    version?: number;
+    trees?: Record<string, { currentId?: string; nodes?: Record<string, WireNode> }>;
+  };
+  try {
+    parsed = JSON.parse(input.tree);
+  } catch {
+    return { saved: false };
+  }
+  if (parsed.version !== 1 || !parsed.trees) return { saved: false };
+
+  const roots = Object.keys(parsed.trees);
+  if (roots.length > 40) return { saved: false };
+  let total = 0;
+
+  for (const rootPly of roots) {
+    const plyNumber = Number.parseInt(rootPly, 10);
+    if (!Number.isFinite(plyNumber) || plyNumber < 0 || plyNumber > 500) {
+      return { saved: false };
+    }
+    const entry = parsed.trees[rootPly];
+    const nodes = entry?.nodes ?? {};
+    const ids = Object.keys(nodes);
+    total += ids.length;
+    if (total > 400) return { saved: false };
+
+    // Parents must resolve — a dangling parent would blank the board.
+    const known = new Set(ids);
+    for (const [id, node] of Object.entries(nodes)) {
+      if (!node || node.id !== id) return { saved: false };
+      if (!node.uci || !node.san || !node.fen) return { saved: false };
+      if (node.parentId !== "root" && !known.has(node.parentId ?? "")) {
+        return { saved: false };
+      }
+      if (typeof node.ply !== "number" || node.ply < 1) return { saved: false };
+    }
+    const current = entry?.currentId ?? "root";
+    if (current !== "root" && !known.has(current)) return { saved: false };
+  }
+
+  const payload = JSON.stringify({
+    version: 1,
+    trees: parsed.trees,
+  });
+  if (game.analysisTree === payload) return { saved: true };
+
+  await prisma.game.update({
+    where: { id: input.gameId },
+    data: { analysisTree: payload },
+  });
+  return { saved: true };
+}
+
+export async function clearAnalysisTree(gameId: string): Promise<void> {
+  const viewer = await getViewer();
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    select: { id: true, userId: true },
+  });
+  if (!game) return;
+  if (game.userId && game.userId !== viewer?.id) return;
+  await prisma.game.update({ where: { id: gameId }, data: { analysisTree: null } });
+  revalidatePath(`/games/${gameId}`);
+}
+
 export async function deleteGame(gameId: string): Promise<void> {
   await prisma.game.deleteMany({ where: { id: gameId } });
   revalidatePath("/games");

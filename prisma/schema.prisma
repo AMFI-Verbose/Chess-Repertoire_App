@@ -137,6 +137,9 @@ model Game {
   plies            Int       @default(0)
   /// JSON written by the review pass: accuracy + centipawn loss per colour.
   analysis         String?
+  /// JSON holding the branches a player explored in the analysis board, so a
+  /// reload of the game restores every line without touching the PGN.
+  analysisTree     String?
   /// Stable id from Lichess/chess.com, so importing a history twice is safe.
   externalId       String?   @unique
   externalUrl      String?

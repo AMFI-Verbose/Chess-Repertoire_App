@@ -92,6 +92,7 @@ export default async function GamePage({
       startFen={game.startFen || START_FEN}
       initialPly={initialPly}
       storedAnalysis={game.analysis}
+      storedTree={game.analysisTree}
       extra={
         <div className="flex flex-col gap-2">
           <div

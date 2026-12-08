@@ -15,7 +15,7 @@ import {
   winPercent,
   type MoveLabel,
 } from "@/lib/classify";
-import { saveGameAnalysis } from "@/app/actions";
+import { clearAnalysisTree, saveGameAnalysis, saveAnalysisTree } from "@/app/actions";
 import { START_FEN, turnOf, turnAtPly } from "@/lib/chess";
 import { hintStyles } from "@/lib/boardHints";
 import {
@@ -120,6 +120,7 @@ export default function ReviewSequence({
   startFen = START_FEN,
   initialPly = 0,
   storedAnalysis = null,
+  storedTree = null,
 }: {
   moves: ReviewMove[];
   orientation: "white" | "black";
@@ -139,6 +140,8 @@ export default function ReviewSequence({
   initialPly?: number;
   /** The JSON written back after a previous pass — reloads instantly. */
   storedAnalysis?: string | null;
+  /** Branches explored in Analyse last time, keyed by review ply. */
+  storedTree?: string | null;
 }) {
   const [grades, setGrades] = useState<(MoveLabel | null)[]>([]);
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
@@ -166,6 +169,14 @@ export default function ReviewSequence({
   const [engineThinking, setEngineThinking] = useState(false);
   const [mistakeSide, setMistakeSide] = useState<"both" | "w" | "b">("both");
   const analysisSequence = useRef(0);
+  /** Saved branches per review ply: leaving Analyse must not discard them. */
+  const treesRef = useRef<Record<string, { nodes: Record<string, AnalysisNode>; currentId: string }>>({});
+  const [treeStatus, setTreeStatus] = useState<"idle" | "saving" | "saved" | "local">(
+    "idle",
+  );
+  const treeHydrated = useRef(false);
+  /** Last payload known to be on the server (or restored), to skip no-op writes. */
+  const lastSavedRef = useRef<string>("");
   const analysisEngineRef = useRef<Engine | null>(null);
   const analysisSearchId = useRef(0);
 
@@ -478,6 +489,77 @@ export default function ReviewSequence({
     [],
   );
 
+  // ---- saved analysis branches -------------------------------------------
+  // Every review ply keeps its own set of lines, so switching roots never
+  // throws away work. The map is written back with a short debounce.
+  useEffect(() => {
+    if (!storedTree) return;
+    try {
+      const parsed = JSON.parse(storedTree) as {
+        version?: number;
+        trees?: Record<string, { currentId?: string; nodes?: Record<string, AnalysisNode> }>;
+      };
+      if (parsed.version !== 1 || !parsed.trees) return;
+      const restored: Record<string, { nodes: Record<string, AnalysisNode>; currentId: string }> = {};
+      for (const [key, entry] of Object.entries(parsed.trees)) {
+        if (!entry?.nodes) continue;
+        const nodes: Record<string, AnalysisNode> = {};
+        for (const [id, node] of Object.entries(entry.nodes)) {
+          if (!node || node.id !== id || !node.fen) continue;
+          nodes[id] = node;
+        }
+        restored[key] = {
+          nodes,
+          currentId: entry.currentId && nodes[entry.currentId] ? entry.currentId : "root",
+        };
+      }
+      treesRef.current = restored;
+      // Continue where the last visit stopped, if the page opens there.
+      const openedAt = Math.max(0, Math.min(initialPly, moves.length));
+      const here = restored[String(openedAt)];
+      if (here && Object.keys(here.nodes).length > 0) {
+        setAnalysisRootPly(openedAt);
+        setAnalysisNodes(here.nodes);
+        setCurrentNodeId(here.currentId);
+        analysisSequence.current = Math.max(
+          0,
+          ...Object.keys(here.nodes).map((id) => Number.parseInt(id.replace(/^a/, ""), 10) || 0),
+        );
+      }
+      lastSavedRef.current = JSON.stringify({ version: 1, trees: restored });
+      treeHydrated.current = true;
+    } catch {
+      // Corrupt blob: start with a clean board rather than break the review.
+    }
+  }, [storedTree, initialPly, moves.length]);
+
+  useEffect(() => {
+    if (mode !== "analyse" || !gameId) return;
+    const key = String(analysisRootPly);
+    const count = Object.keys(analysisNodes).length;
+    // Opening Analyse on an empty position is not worth a write.
+    if (count === 0 && !treesRef.current[key]) return;
+
+    treesRef.current[key] = { nodes: analysisNodes, currentId: currentNodeId };
+    const payload = JSON.stringify({ version: 1, trees: treesRef.current });
+    // Hydration and opening Analyse leave the payload untouched; only real
+    // edits should reach the network.
+    if (payload === lastSavedRef.current) return;
+
+    setTreeStatus("saving");
+    const timer = setTimeout(() => {
+      saveAnalysisTree({ gameId, tree: payload })
+        // A refusal is not an error: the visitor is exploring someone else's
+        // game, so the lines stay in the browser only.
+        .then((result) => {
+          if (result.saved) lastSavedRef.current = payload;
+          setTreeStatus(result.saved ? "saved" : "local");
+        })
+        .catch(() => setTreeStatus("local"));
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [mode, gameId, analysisRootPly, analysisNodes, currentNodeId]);
+
   // ---- analysis tree controls --------------------------------------------
   const leaveAnalysis = useCallback(() => {
     setMode("review");
@@ -487,15 +569,22 @@ export default function ReviewSequence({
 
   const openAnalysis = useCallback(() => {
     if (analysisRootPly !== at) {
+      if (Object.keys(analysisNodes).length > 0) {
+        treesRef.current[String(analysisRootPly)] = {
+          nodes: analysisNodes,
+          currentId: currentNodeId,
+        };
+      }
+      const saved = treesRef.current[String(at)];
       setAnalysisRootPly(at);
-      setAnalysisNodes({});
-      setCurrentNodeId("root");
+      setAnalysisNodes(saved?.nodes ?? {});
+      setCurrentNodeId(saved?.currentId ?? "root");
     }
     setAutoPlay(false);
     setAnalysisSelected(null);
     setPromotion(null);
     setMode("analyse");
-  }, [analysisRootPly, at]);
+  }, [analysisRootPly, at, analysisNodes, currentNodeId]);
 
   const analysisUndo = useCallback(() => {
     if (currentNodeId === "root") return;
@@ -1111,7 +1200,34 @@ export default function ReviewSequence({
                 <p className="text-[11px] uppercase tracking-wider text-[var(--muted)]">
                   Analysis line
                 </p>
-                <span className="text-[10px] text-[var(--muted)]">
+                <span className="flex items-center gap-2 text-[10px] text-[var(--muted)]">
+                  {gameId && Object.keys(analysisNodes).length > 0 && treeStatus !== "idle" && (
+                    <span
+                      className={`inline-flex items-center gap-1 ${
+                        treeStatus === "saved" ? "text-[var(--accent)]" : ""
+                      }`}
+                      title={
+                        treeStatus === "local"
+                          ? "Not saved: only the player who owns this game can store lines"
+                          : "Branches are stored with this game and come back on reload"
+                      }
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          treeStatus === "saving"
+                            ? "bg-[var(--muted)]"
+                            : treeStatus === "local"
+                              ? "bg-[#c2a35a]"
+                              : "bg-[var(--accent)]"
+                        }`}
+                      />
+                      {treeStatus === "saving"
+                        ? "saving…"
+                        : treeStatus === "local"
+                          ? "not saved"
+                          : "saved"}
+                    </span>
+                  )}
                   {analysisLine.length} move{analysisLine.length === 1 ? "" : "s"}
                 </span>
               </div>
@@ -1150,9 +1266,26 @@ export default function ReviewSequence({
 
               {analysisBranches.length > 0 && (
                 <div className="mt-3 border-t border-[var(--line)] pt-2">
-                  <p className="mb-1.5 text-[10px] uppercase tracking-wider text-[var(--muted)]">
-                    Saved branches
-                  </p>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
+                      Saved branches
+                    </p>
+                    {gameId && (
+                      <button
+                        onClick={() => {
+                          treesRef.current = {};
+                          setAnalysisNodes({});
+                          setCurrentNodeId("root");
+                          setTreeStatus("idle");
+                          lastSavedRef.current = "";
+                          clearAnalysisTree(gameId).catch(() => {});
+                        }}
+                        className="text-[10px] text-[var(--muted)] underline-offset-2 hover:text-[#cb4a40] hover:underline"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
                   <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
                     {analysisBranches.map((node) => {
                       const parent =
