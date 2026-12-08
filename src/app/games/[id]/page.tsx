@@ -73,7 +73,7 @@ export default async function GamePage({
       moves={moves}
       orientation={game.playerColor === "black" ? "black" : "white"}
       title={
-        game.kind === "import"
+        game.kind !== "engine"
           ? `${pgnHeader(game.pgn, "White") || "White"} — ${
               pgnHeader(game.pgn, "Black") || "Black"
             }`
@@ -125,7 +125,7 @@ export default async function GamePage({
             handle={viewer?.handle ?? null}
             verified={viewer?.emailVerified ?? false}
             defaultTitle={
-              game.kind === "import"
+              game.kind !== "engine"
                 ? `${pgnHeader(game.pgn, "White") || "White"} vs ${pgnHeader(game.pgn, "Black") || "Black"}`
                 : `${game.playerColor === "white" ? "White" : "Black"} vs ${opponentLabel(
                     game.botId,

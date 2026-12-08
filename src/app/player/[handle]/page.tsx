@@ -6,6 +6,7 @@ import RatingChart from "@/components/RatingChart";
 import ShareProfileLink from "@/components/ShareProfileLink";
 import { getViewer } from "@/lib/auth";
 import { botById } from "@/lib/bots";
+import { pgnHeader } from "@/lib/chess";
 import { levelByNumber } from "@/lib/gameOptions";
 import {
   getPublicPlayer,
@@ -242,9 +243,16 @@ export default async function PlayerPage({ params }: { params: Promise<{ handle:
               {player.recentGames.map((game) => {
                 const result = RESULT_STYLE[game.result] ?? RESULT_STYLE.draw;
                 const opponent =
-                  game.kind === "import"
-                    ? "Imported game"
-                    : game.botId
+                  game.kind === "duel"
+                    ? `${
+                        pgnHeader(
+                          game.pgn,
+                          game.playerColor === "white" ? "Black" : "White",
+                        ) || "Opponent"
+                      } · challenge`
+                    : game.kind === "import"
+                      ? "Imported game"
+                      : game.botId
                       ? botById(game.botId).name
                       : `Stockfish · ${levelByNumber(game.level).name}`;
                 const category = timeControlCategory(game.timeControl);
@@ -263,7 +271,11 @@ export default async function PlayerPage({ params }: { params: Promise<{ handle:
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-medium">{opponent}</span>
                           <span className="text-[10px] uppercase tracking-wide text-[var(--muted)]">
-                            {game.kind === "import" ? "Imported" : "Rated"}
+                            {game.kind === "duel"
+                              ? "Challenge"
+                              : game.kind === "import"
+                                ? "Imported"
+                                : "Rated"}
                           </span>
                         </span>
                         <span className="mt-0.5 block text-[11px] text-[var(--muted)]">

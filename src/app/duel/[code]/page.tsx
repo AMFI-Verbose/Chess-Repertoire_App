@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import DuelRoom from "@/components/DuelRoom";
 import { getViewer } from "@/lib/auth";
 import { getDuelState } from "@/lib/duels";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,16 @@ export default async function DuelPage({
   const { code } = await params;
   const [state, viewer] = await Promise.all([getDuelState(code), getViewer()]);
   if (!state) notFound();
+
+  // A finished challenge is archived as a Game for each player; link to it so
+  // the result can be reviewed like any other game.
+  const review =
+    viewer && state.status === "finished"
+      ? await prisma.game.findUnique({
+          where: { externalId: `duel:${state.code}:${viewer.id}` },
+          select: { id: true },
+        })
+      : null;
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-7 sm:px-6">
@@ -36,6 +47,7 @@ export default async function DuelPage({
         initial={state}
         viewerHandle={viewer?.handle ?? null}
         viewerVerified={viewer?.emailVerified ?? false}
+        reviewId={review?.id ?? null}
       />
     </main>
   );

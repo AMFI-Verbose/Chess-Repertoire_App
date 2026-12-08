@@ -134,9 +134,9 @@ export default async function GamesPage() {
                 key={game.id}
                 className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3"
               >
-                {game.kind === "import" ? (
+                {game.kind !== "engine" ? (
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] font-mono text-[9px] text-[var(--muted)]">
-                    PGN
+                    {game.kind === "duel" ? "VS" : "PGN"}
                   </span>
                 ) : game.botId ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -164,7 +164,7 @@ export default async function GamesPage() {
                     href={`/games/${game.id}`}
                     className="block truncate text-sm font-medium hover:text-[var(--accent)]"
                   >
-                    {game.kind === "import"
+                    {game.kind !== "engine"
                       ? `${pgnHeader(game.pgn, "White") || "White"} — ${
                           pgnHeader(game.pgn, "Black") || "Black"
                         }`
@@ -211,7 +211,7 @@ export default async function GamesPage() {
                 <form action={deleteGame.bind(null, game.id)}>
                   <DeleteGameButton
                     label={
-                      game.kind === "import"
+                      game.kind !== "engine"
                         ? `${pgnHeader(game.pgn, "White") || "White"} vs ${
                             pgnHeader(game.pgn, "Black") || "Black"
                           }`

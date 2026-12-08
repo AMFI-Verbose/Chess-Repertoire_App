@@ -7,6 +7,9 @@ import type { DuelState, DuelStatus } from "@/lib/duel-types";
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
+/** externalId namespace for games archived out of a finished duel. */
+export const REVIEW_PREFIX = "duel:";
+
 function makeCode() {
   let code = "";
   for (let i = 0; i < 6; i++) {
@@ -124,6 +127,105 @@ export async function listFinishedDuelsForUser(userId: string, take = 4) {
     select: SELECT,
   });
   return rows.map(toState);
+}
+
+/**
+ * A finished challenge should be reviewable like any other game: after the
+ * result is decided we write one Game row per player, keyed by
+ * `duel:<code>:<userId>` so re-settling the same duel can never duplicate it.
+ * PGN headers are rewritten at this point because the live duel stores "?"
+ * for both names until the pairing is known.
+ */
+export async function archiveDuel(duelId: string): Promise<void> {
+  const duel = await prisma.duel.findUnique({
+    where: { id: duelId },
+    select: {
+      code: true,
+      status: true,
+      winner: true,
+      resultText: true,
+      pgn: true,
+      timeControl: true,
+      hostColor: true,
+      createdAt: true,
+      host: { select: { id: true, handle: true } },
+      guest: { select: { id: true, handle: true } },
+    },
+  });
+  if (!duel || duel.status !== "finished" || !duel.pgn) return;
+
+  const white = duel.hostColor === "white" ? duel.host : duel.guest;
+  const black = duel.hostColor === "white" ? duel.guest : duel.host;
+  if (!white || !black || duel.host.id === duel.guest?.id) return;
+
+  const game = new Chess();
+  try {
+    game.loadPgn(duel.pgn);
+  } catch {
+    return;
+  }
+  if (game.history().length === 0) return;
+
+  game.setHeader("Event", "Challenge");
+  game.setHeader("Site", "Chess Repertoire");
+  const day = duel.createdAt;
+  game.setHeader(
+    "Date",
+    `${day.getUTCFullYear()}.${String(day.getUTCMonth() + 1).padStart(2, "0")}.${String(
+      day.getUTCDate(),
+    ).padStart(2, "0")}`,
+  );
+  game.setHeader("Round", "-");
+  game.setHeader("White", white.handle);
+  game.setHeader("Black", black.handle);
+  game.setHeader(
+    "Result",
+    duel.winner === "draw" ? "1/2-1/2" : duel.winner === "white" ? "1-0" : "0-1",
+  );
+
+  const pgn = game.pgn();
+  const fen = game.fen();
+  const plies = game.history().length;
+
+  for (const player of [white, black]) {
+    const color = player.id === white.id ? "white" : "black";
+    const result =
+      duel.winner === "draw" ? "draw" : duel.winner === color ? "win" : "loss";
+    const externalId = `${REVIEW_PREFIX}${duel.code}:${player.id}`;
+    await prisma.game.upsert({
+      where: { externalId },
+      create: {
+        kind: "duel",
+        userId: player.id,
+        playerColor: color,
+        result,
+        resultText: duel.resultText,
+        timeControl: duel.timeControl,
+        pgn,
+        fen,
+        plies,
+        externalId,
+      },
+      update: { result, resultText: duel.resultText, pgn, fen, plies },
+    });
+  }
+}
+
+/** Review link for each finished duel the viewer played, keyed by duel code. */
+export async function reviewIdsForDuels(codes: string[], userId: string) {
+  if (codes.length === 0) return new Map<string, string>();
+  const games = await prisma.game.findMany({
+    where: {
+      externalId: { in: codes.map((code) => `${REVIEW_PREFIX}${code}:${userId}`) },
+    },
+    select: { id: true, externalId: true },
+  });
+  const map = new Map<string, string>();
+  for (const game of games) {
+    const code = game.externalId?.split(":")[1];
+    if (code) map.set(code, game.id);
+  }
+  return map;
 }
 
 export async function createDuel(input: {
@@ -267,6 +369,7 @@ export async function moveDuel(input: {
         select: SELECT,
       });
       await awardTournamentPoints(duel, finished.winner);
+      await archiveDuel(duel.id);
       return { ok: true, state: toState(row) };
     }
   }
@@ -327,7 +430,10 @@ export async function moveDuel(input: {
     select: SELECT,
   });
 
-  if (winner) await awardTournamentPoints(duel, winner);
+  if (winner) {
+    await awardTournamentPoints(duel, winner);
+    await archiveDuel(duel.id);
+  }
   return { ok: true, state: toState(row) };
 }
 
@@ -347,6 +453,7 @@ export async function resignDuel(code: string, userId: string): Promise<DuelStat
     select: SELECT,
   });
   await awardTournamentPoints(duel, winner);
+  await archiveDuel(duel.id);
   return toState(row);
 }
 

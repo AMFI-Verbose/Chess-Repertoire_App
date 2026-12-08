@@ -72,10 +72,12 @@ export default function DuelRoom({
   initial,
   viewerHandle,
   viewerVerified,
+  reviewId,
 }: {
   initial: DuelState;
   viewerHandle: string | null;
   viewerVerified: boolean;
+  reviewId?: string | null;
 }) {
   const router = useRouter();
   const [state, setState] = useState(initial);
@@ -462,7 +464,12 @@ export default function DuelRoom({
         {state.status === "finished" && (
           <div className="mt-2 rounded-sm border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-3">
             <p className="text-sm font-semibold">{state.resultText || "Game over"}</p>
-            <div className="mt-2 flex gap-3 text-xs">
+            <div className="mt-2 flex flex-wrap gap-3 text-xs">
+              {reviewId ? (
+                <Link href={`/games/${reviewId}`} className="text-[var(--accent)] underline">
+                  Review this game →
+                </Link>
+              ) : null}
               <Link href="/play" className="text-[var(--accent)] underline">
                 Play again
               </Link>

@@ -27,6 +27,7 @@ export default function PlayHub({
   openDuels,
   myDuels,
   recentDuels,
+  reviewIds,
   viewerHandle,
   verified,
   members,
@@ -36,6 +37,7 @@ export default function PlayHub({
   openDuels: DuelState[];
   myDuels: DuelState[];
   recentDuels: DuelState[];
+  reviewIds: Record<string, string>;
   viewerHandle: string | null;
   verified: boolean;
   members: number;
@@ -197,7 +199,11 @@ export default function PlayHub({
                   return (
                     <li key={duel.code}>
                       <Link
-                        href={`/duel/${duel.code}`}
+                        href={
+                          reviewIds[duel.code]
+                            ? `/games/${reviewIds[duel.code]}`
+                            : `/duel/${duel.code}`
+                        }
                         className="flex items-start gap-2 px-3 py-2 transition hover:bg-[var(--panel-2)]"
                       >
                         <span
@@ -215,6 +221,7 @@ export default function PlayHub({
                           </span>
                           <span className="block text-[10px] text-[var(--muted)]">
                             {tcLabel(duel)} · {when(duel.createdAt)}
+                            {reviewIds[duel.code] ? " · review →" : ""}
                           </span>
                         </span>
                       </Link>

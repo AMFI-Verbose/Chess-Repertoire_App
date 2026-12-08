@@ -398,6 +398,7 @@ export type PublicPlayer = {
     createdAt: Date;
     externalUrl: string | null;
     playerColor: string;
+    pgn: string;
   }[];
   puzzle: {
     attempted: number;
@@ -465,6 +466,7 @@ export async function getPublicPlayer(handle: string): Promise<PublicPlayer | nu
         createdAt: true,
         externalUrl: true,
         playerColor: true,
+        pgn: true,
       },
     }),
     Promise.all([

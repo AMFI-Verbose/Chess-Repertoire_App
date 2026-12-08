@@ -147,6 +147,25 @@ of skill. And a move is not "Book" merely because its position is in the ECO
 table — `2.Ke2` is the Bongcloud and still costs a queen's worth of advantage,
 so it is graded on what it costs.
 
+### Playing a friend
+
+Play → Lobby creates a challenge with a short code. A public one any signed-in
+account can accept; a private one is a link (`/duel/<code>`) you send directly.
+Both players need a confirmed email; the game then runs on the shared clock in
+the same row, so a reload or a second device picks up mid-game.
+
+When the result is decided — mate, resignation, or a flag — the duel is
+**archived as a game**: one `Game` row per player, keyed
+`duel:<code>:<userId>`, with real PGN headers and the result from that player's
+side. That makes a finished challenge reviewable exactly like an engine game:
+graded moves, accuracy, mistake drills, PGN export. Archiving is an upsert on
+`externalId`, so re-settling the same duel cannot create a duplicate.
+
+`npx tsx scripts/check-duel-flow.mts` walks the whole path (create → accept →
+fool's mate → archive) against the real database, asserts that both rows exist
+with the right result, and deletes what it made. `DUEL_KEEP=1` leaves the duel
+in place for poking at in the UI.
+
 ### Puzzles and community
 
 | Puzzles | Community |

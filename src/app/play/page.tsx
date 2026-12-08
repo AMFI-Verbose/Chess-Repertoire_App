@@ -1,6 +1,11 @@
 import PlayHub from "@/components/PlayHub";
 import { getViewer } from "@/lib/auth";
-import { listDuelsForUser, listFinishedDuelsForUser, listOpenDuels } from "@/lib/duels";
+import {
+  listDuelsForUser,
+  listFinishedDuelsForUser,
+  listOpenDuels,
+  reviewIdsForDuels,
+} from "@/lib/duels";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +26,21 @@ export default async function PlayPage() {
       prisma.duel.count({ where: { status: "playing" } }),
     ]);
 
+  // Finished challenges are archived as games, so "Recent results" can point
+  // at the full review instead of the frozen final position.
+  const reviewIds = viewer
+    ? await reviewIdsForDuels(
+        recentDuels.map((duel) => duel.code),
+        viewer.id,
+      )
+    : new Map<string, string>();
+
   return (
     <PlayHub
       openDuels={openDuels}
       myDuels={myDuels}
       recentDuels={recentDuels}
+      reviewIds={Object.fromEntries(reviewIds)}
       viewerHandle={viewer?.handle ?? null}
       verified={viewer?.emailVerified ?? false}
       members={members}
