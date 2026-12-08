@@ -19,7 +19,9 @@
     "db:puzzles": "node scripts/import-lichess-puzzles.mjs",
     "check:lessons": "tsx scripts/check-lessons.mts",
     "lichess:import": "node scripts/import-lichess.mjs --count=10",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "stripe:setup": "node scripts/stripe-setup.mjs",
+    "check:learn": "tsx scripts/check-learn-progress.mts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

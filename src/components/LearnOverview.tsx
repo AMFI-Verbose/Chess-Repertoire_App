@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { CHAPTERS, LESSONS, lessonById, totalMinutes } from "@/lib/learn";
+import type { LearnState } from "@/lib/learnServer";
+import { importLessonProgress } from "@/app/learn/actions";
 import {
   loadProgress,
   streakDays,
@@ -11,18 +14,45 @@ import {
   type LearnProgress,
 } from "@/lib/learnProgress";
 
-export default function LearnOverview({ pro }: { pro: boolean }) {
-  const [progress, setProgress] = useState<LearnProgress | null>(null);
+export default function LearnOverview({
+  pro,
+  state,
+}: {
+  pro: boolean;
+  /** The account's progress, or null for a signed-out visit. */
+  state: LearnState | null;
+}) {
+  const router = useRouter();
+  const [local, setLocal] = useState<LearnProgress | null>(null);
 
   useEffect(() => {
-    setProgress(loadProgress());
+    setLocal(loadProgress());
   }, []);
 
-  const done = useMemo(() => progress?.completed ?? [], [progress]);
+  // One-time lift of whatever this browser already finished into the account.
+  // Idempotent on the server, and it stops as soon as nothing is missing.
+  const stateKey = state ? state.completed.join(",") : "";
+  useEffect(() => {
+    if (!state) return;
+    const stored = loadProgress().completed;
+    const missing = stored.filter((id) => !state.completed.includes(id));
+    if (missing.length === 0) return;
+    void importLessonProgress(missing).then((result) => {
+      if (result.imported > 0) router.refresh();
+    });
+    // stateKey is the identity that matters; the object is rebuilt each render.
+  }, [stateKey, state, router]);
+
+  const done = useMemo(
+    () => state?.completed ?? local?.completed ?? [],
+    [state, local],
+  );
   const completedCount = LESSONS.filter((lesson) => done.includes(lesson.id)).length;
   const xp = useMemo(() => totalXp(done, LESSONS), [done]);
-  const streak = progress ? streakDays(progress.days) : 0;
+  const days = state?.days ?? local?.days ?? [];
+  const streak = streakDays(days);
   const nextLesson = LESSONS.find((lesson) => !done.includes(lesson.id)) ?? LESSONS[0];
+  const recent = state?.recent ?? local?.recent ?? [];
 
   const minutesLeft = LESSONS.filter((lesson) => !done.includes(lesson.id)).reduce(
     (sum, lesson) => sum + lesson.minutes,
@@ -209,11 +239,11 @@ export default function LearnOverview({ pro }: { pro: boolean }) {
         })}
       </div>
 
-      {progress && progress.recent.length > 0 && (
+      {recent.length > 0 && (
         <section className="mt-8 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
           <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Recently opened</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {[...progress.recent].reverse().slice(0, 5).map((id) => {
+            {[...recent].reverse().slice(0, 5).map((id) => {
               const lesson = lessonById(id);
               if (!lesson) return null;
               return (

@@ -12,6 +12,7 @@ import {
   rememberLesson,
   xpForLesson,
 } from "@/lib/learnProgress";
+import { completeLessonForAccount, openLesson } from "@/app/learn/actions";
 import { Engine, scoreToCp } from "@/lib/engine";
 import { DARK_SQUARE, LIGHT_SQUARE } from "@/lib/boardTheme";
 
@@ -25,11 +26,14 @@ export default function LearnPlayer({
   chapterTitle,
   lessonNumber,
   lessonTotal,
+  signedIn = false,
 }: {
   lesson: Lesson;
   chapterTitle: string;
   lessonNumber: number;
   lessonTotal: number;
+  /** Signed-in students keep progress on the account, not the device. */
+  signedIn?: boolean;
 }) {
   const [index, setIndex] = useState(0);
   const [fen, setFen] = useState(lesson.startFen ?? START_FEN);
@@ -89,7 +93,8 @@ export default function LearnPlayer({
   // Note the visit, so the overview can offer "Continue" later.
   useEffect(() => {
     rememberLesson(loadProgress(), lesson.id);
-  }, [lesson.id]);
+    if (signedIn) void openLesson(lesson.id);
+  }, [lesson.id, signedIn]);
 
   // Drive one step: talk, then play a move for the student, or hand over the
   // board and wait for their answer.
@@ -146,8 +151,9 @@ export default function LearnPlayer({
     if (mode !== "done" || awarded.current) return;
     awarded.current = true;
     completeLesson(loadProgress(), lesson.id);
+    if (signedIn) void completeLessonForAccount(lesson.id);
     setFinished(true);
-  }, [mode, lesson.id]);
+  }, [mode, lesson.id, signedIn]);
 
   function getEngine() {
     if (!engineRef.current) engineRef.current = new Engine();

@@ -297,6 +297,21 @@ model User {
   games          Game[]
   puzzleAttempts PuzzleAttempt[]
   subscription   Subscription?
+  lessons        LessonProgress[]
+}
+
+/// One row per lesson a signed-in student has touched. `completedAt` is the
+/// only thing XP and the streak are derived from, so a replayed lesson cannot
+/// award anything twice.
+model LessonProgress {
+  userId      String
+  lessonId    String
+  completedAt DateTime?
+  openedAt    DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, lessonId])
+  @@index([userId, openedAt])
 }
 
 /// One rating per account per time-control family. Puzzle is the same table,

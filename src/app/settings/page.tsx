@@ -51,7 +51,7 @@ export default async function SettingsPage({
   if (!viewer) redirect("/login");
   const { checkout } = await searchParams;
 
-  const [token, subscription, sessions] = await Promise.all([
+  const [token, subscription, sessions, games, studies] = await Promise.all([
     sessionToken(),
     getSubscription(viewer.id),
     prisma.session.findMany({
@@ -60,6 +60,8 @@ export default async function SettingsPage({
       take: 12,
       select: { id: true, userAgent: true, createdAt: true },
     }),
+    prisma.game.count({ where: { userId: viewer.id } }),
+    prisma.study.count({ where: { userId: viewer.id } }),
   ]);
 
   return (
@@ -141,8 +143,26 @@ export default async function SettingsPage({
         </Section>
 
         <Section
+          title="Your data"
+          note="Everything the account holds — games with their PGN, studies, ratings, lesson history, devices — as one JSON file."
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="/api/account/export"
+              className="rounded-lg border border-[var(--line)] px-3.5 py-2 text-xs transition hover:border-[var(--accent)]"
+            >
+              Download my data
+            </a>
+            <span className="text-[11px] text-[var(--muted)]">
+              {games} game{games === 1 ? "" : "s"} · {studies} published stud
+              {studies === 1 ? "y" : "ies"}
+            </span>
+          </div>
+        </Section>
+
+        <Section
           title="Delete account"
-          note="Permanent. There is no export to come back to."
+          note="Permanent. Download a copy first — there is no way back to the account afterwards."
         >
           <DeleteAccountForm handle={viewer.handle} />
         </Section>

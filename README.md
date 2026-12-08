@@ -28,12 +28,16 @@ engine wants Bxf7+"), right ones move on. Each lesson ends with a drill
 deep-link into the puzzle trainer, filtered to that pattern
 (`/puzzles?theme=fork`).
 
-Progress lives in `localStorage` — completed lessons, XP per lesson, a daily
-streak. The Pro entitlement does **not**: it is a `Subscription` row, decided on
-the server (`getViewer().pro`) and enforced in `/learn/[id]`, so the paid
-chapters cannot be opened by editing anything in the browser. The overview shows
-locked chapters as locked; the lesson page shows the lesson's own starting
-position behind a Pro card.
+Progress is per account: `LessonProgress` holds one row per lesson with the
+date it was first finished, so XP and the streak follow you between devices and
+a replayed lesson cannot award twice. Signed-out visitors still keep theirs in
+`localStorage`, and the first signed-in visit folds that history into the
+account (`importLessonProgress`, idempotent). The Pro entitlement is a
+`Subscription` row, decided on the server (`getViewer().pro`) and enforced in
+`/learn/[id]`, so the paid chapters cannot be opened by editing anything in the
+browser. The overview shows locked chapters as locked; the lesson page shows the
+lesson's own starting position behind a Pro card. `npm run check:learn` walks the
+whole thing against the real database: open, complete, replay, import, cascade.
 
 Every lesson is replayed by `scripts/check-lessons.mts` before every build —
 illegal moves, a mate that is not mate, or `say` text that is missing fails the
@@ -216,6 +220,8 @@ sorts by newest, most discussed or A–Z.
   the one you are on.
 - **Devices** — every session, labelled from its user agent ("Chrome on macOS"),
   with "sign out other devices".
+- **Your data** — one JSON file with games (including PGN), studies, ratings,
+  lesson history and devices: `/api/account/export`.
 - **Delete** — types your handle and password. Refused while you are in a live
   duel, so deleting an account cannot swallow an opponent's game in progress.
 
@@ -246,6 +252,8 @@ people try first.
   constant-time compare) and handles `checkout.session.completed` and
   `customer.subscription.created/updated/deleted`. Failures return 500 so Stripe
   retries.
+- Setup is written down in [docs/STRIPE.md](docs/STRIPE.md): `npm run stripe:setup`
+  creates the product and both prices and prints the env block.
 - With no Stripe keys a local install grants Pro through a **dev grant**
   (`ALLOW_DEV_BILLING=1` on a production build, automatic outside it), and
   Settings offers "End local grant" so the free experience can be walked again.

@@ -92,6 +92,7 @@ export default async function LessonPage({
 
   return (
     <LearnPlayer
+      signedIn={Boolean(viewer)}
       lesson={lesson}
       chapterTitle={chapter.title}
       lessonNumber={lessonNumber}
