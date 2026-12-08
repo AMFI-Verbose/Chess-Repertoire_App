@@ -6,11 +6,24 @@ import { useRouter } from "next/navigation";
 
 import { signIn, signUp } from "@/app/auth/actions";
 
+/** Only same-site paths are honoured, so ?next= cannot bounce anyone off-site. */
+function safeNext(value: string | undefined): string | null {
+  if (!value) return null;
+  return value.startsWith("/") && !value.startsWith("//") ? value : null;
+}
+
 /**
  * One form for both doors: sign up takes an email, a public handle and a
  * password; sign in accepts either the email or the handle.
  */
-export default function AuthForm({ mode }: { mode: "signin" | "signup" }) {
+export default function AuthForm({
+  mode,
+  next,
+}: {
+  mode: "signin" | "signup";
+  /** Where to land after signing in, when the visit started at a locked page. */
+  next?: string;
+}) {
   const router = useRouter();
   const [identity, setIdentity] = useState("");
   const [email, setEmail] = useState("");
@@ -40,7 +53,7 @@ export default function AuthForm({ mode }: { mode: "signin" | "signup" }) {
         setDone({ message: result.message, devLink: result.devLink });
         return;
       }
-      router.push("/community");
+      router.push(safeNext(next) ?? "/community");
       router.refresh();
     } catch {
       setError("Something went wrong. Try again.");

@@ -7,8 +7,12 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Sign in · Chess Repertoire" };
 
-export default async function LoginPage() {
-  const viewer = await getViewer();
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const [viewer, { next }] = await Promise.all([getViewer(), searchParams]);
 
   return (
     <main className="mx-auto max-w-md px-6 py-14">
@@ -30,7 +34,7 @@ export default async function LoginPage() {
         </div>
       ) : (
         <div className="mt-6 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-          <AuthForm mode="signin" />
+          <AuthForm mode="signin" next={next} />
         </div>
       )}
 

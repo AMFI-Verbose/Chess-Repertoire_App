@@ -74,7 +74,7 @@ export default async function LessonPage({
               {!viewer && (
                 <p className="mt-3 text-[11px] text-[var(--muted)]">
                   Already subscribed?{" "}
-                  <Link href="/login?next=/learn" className="underline">
+                  <Link href={`/login?next=/learn/${lesson.id}`} className="underline">
                     Sign in
                   </Link>{" "}
                   and this page opens.

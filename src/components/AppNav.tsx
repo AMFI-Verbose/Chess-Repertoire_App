@@ -195,7 +195,7 @@ export default function AppNav({
             </div>
           ) : (
             <Link
-              href="/login"
+              href={pathname === "/" ? "/login" : `/login?next=${pathname}`}
               className="rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
               <PendingAware>Sign in</PendingAware>

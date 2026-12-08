@@ -27,7 +27,7 @@ export default function PricingCards({
 
   async function upgrade() {
     if (!signedIn) {
-      router.push(`/signup?next=pricing`);
+      router.push("/signup");
       return;
     }
     if (busy) return;
