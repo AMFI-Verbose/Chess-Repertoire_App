@@ -48,6 +48,7 @@ type StripeCheckoutSession = {
   client_reference_id?: string | null;
   subscription?: string | null;
   customer?: string | null;
+  payment_status?: string | null;
   metadata?: { userId?: string };
 };
 
@@ -78,13 +79,17 @@ export async function POST(request: Request) {
   try {
     if (type === "checkout.session.completed") {
       const userId = object.client_reference_id ?? object.metadata?.userId;
-      if (userId) {
+      const paid =
+        !object.payment_status ||
+        object.payment_status === "paid" ||
+        object.payment_status === "no_payment_required";
+      if (userId && paid) {
         await syncSubscription({
           userId,
           status: "active",
           provider: "stripe",
-          providerCustomerId: object.customer ?? null,
-          providerSubscriptionId: object.subscription ?? null,
+          ...(object.customer ? { providerCustomerId: object.customer } : {}),
+          ...(object.subscription ? { providerSubscriptionId: object.subscription } : {}),
         });
       }
     }
@@ -99,7 +104,12 @@ export async function POST(request: Request) {
         subscription.metadata?.userId ??
         (
           await prisma.subscription.findFirst({
-            where: { providerSubscriptionId: subscription.id },
+            where: {
+              OR: [
+                { providerSubscriptionId: subscription.id },
+                ...(subscription.customer ? [{ providerCustomerId: subscription.customer }] : []),
+              ],
+            },
             select: { userId: true },
           })
         )?.userId;

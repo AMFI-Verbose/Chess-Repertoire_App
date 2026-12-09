@@ -109,7 +109,7 @@ export async function syncSubscription(input: {
   currentPeriodEnd?: Date | null;
   cancelAtPeriodEnd?: boolean;
 }) {
-  const data = {
+  const createData = {
     plan: "pro",
     status: input.status,
     interval: input.interval ?? "monthly",
@@ -119,10 +119,20 @@ export async function syncSubscription(input: {
     currentPeriodEnd: input.currentPeriodEnd ?? null,
     cancelAtPeriodEnd: input.cancelAtPeriodEnd ?? false,
   };
+  const updateData = {
+    plan: "pro",
+    status: input.status,
+    provider: input.provider ?? "stripe",
+    ...(input.interval !== undefined ? { interval: input.interval } : {}),
+    ...(input.providerCustomerId !== undefined ? { providerCustomerId: input.providerCustomerId } : {}),
+    ...(input.providerSubscriptionId !== undefined ? { providerSubscriptionId: input.providerSubscriptionId } : {}),
+    ...(input.currentPeriodEnd !== undefined ? { currentPeriodEnd: input.currentPeriodEnd } : {}),
+    ...(input.cancelAtPeriodEnd !== undefined ? { cancelAtPeriodEnd: input.cancelAtPeriodEnd } : {}),
+  };
   return prisma.subscription.upsert({
     where: { userId: input.userId },
-    create: { userId: input.userId, ...data },
-    update: data,
+    create: { userId: input.userId, ...createData },
+    update: updateData,
   });
 }
 
@@ -177,15 +187,16 @@ export async function verifyStripeSignature(
   secret: string | undefined,
 ): Promise<boolean> {
   if (!header || !secret) return false;
-  const parts = new Map(
-    header.split(",").map((part) => {
-      const [key, value] = part.split("=");
-      return [key?.trim(), value?.trim()];
-    }),
-  );
-  const timestamp = Number(parts.get("t"));
-  const signature = parts.get("v1");
-  if (!timestamp || !signature) return false;
+  let timestamp = 0;
+  const signatures: string[] = [];
+  for (const part of header.split(",")) {
+    const [rawKey, rawValue] = part.split("=");
+    const key = rawKey?.trim();
+    const value = rawValue?.trim();
+    if (key === "t" && value) timestamp = Number(value);
+    if (key === "v1" && value) signatures.push(value);
+  }
+  if (!Number.isFinite(timestamp) || timestamp <= 0 || signatures.length === 0) return false;
   // Five minutes of tolerance, as Stripe recommends.
   if (Math.abs(Date.now() / 1000 - timestamp) > 300) return false;
 
@@ -205,11 +216,15 @@ export async function verifyStripeSignature(
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 
-  // Constant-time-ish comparison: same length, then XOR-accumulate.
-  if (expected.length !== signature.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i += 1) {
-    diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  // Constant-time-ish comparison across all v1 signatures (supports Stripe secret rotation).
+  let matched = false;
+  for (const signature of signatures) {
+    if (expected.length !== signature.length) continue;
+    let diff = 0;
+    for (let i = 0; i < expected.length; i += 1) {
+      diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+    }
+    if (diff === 0) matched = true;
   }
-  return diff === 0;
+  return matched;
 }
