@@ -15,6 +15,7 @@ const PRIMARY = [
 ];
 
 const MORE = [
+  { href: "/classes", label: "Classes" },
   { href: "/openings", label: "Openings" },
   { href: "/games", label: "Games" },
   { href: "/players", label: "Players" },

@@ -14,13 +14,32 @@ import {
   type LearnProgress,
 } from "@/lib/learnProgress";
 
+type ClassWork = {
+  id: string;
+  code: string;
+  className: string;
+  coachHandle: string;
+  title: string;
+  done: number;
+  total: number;
+  overdue: boolean;
+  dueLabel: string | null;
+  nextLessonId?: string;
+};
+
 export default function LearnOverview({
   pro,
   state,
+  assignments = [],
+  unlockedByClass = [],
 }: {
   pro: boolean;
   /** The account's progress, or null for a signed-out visit. */
   state: LearnState | null;
+  /** Open work from classes this account joined, due soonest first. */
+  assignments?: ClassWork[];
+  /** Pro lessons a class set: open for this account even without Pro. */
+  unlockedByClass?: string[];
 }) {
   const router = useRouter();
   const [local, setLocal] = useState<LearnProgress | null>(null);
@@ -96,6 +115,46 @@ export default function LearnOverview({
           ))}
         </div>
       </header>
+
+      {assignments.length > 0 && (
+        <section className="mb-6 rounded-xl border border-[var(--accent)]/40 bg-[var(--panel)] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--accent)]">
+              Set by your class
+            </p>
+            <Link href="/classes" className="text-[11px] text-[var(--muted)] hover:text-[var(--text)]">
+              All classes →
+            </Link>
+          </div>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {assignments.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+                <span
+                  className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide ${
+                    item.overdue
+                      ? "bg-amber-500/15 text-amber-700"
+                      : "bg-[var(--panel-2)] text-[var(--muted)]"
+                  }`}
+                >
+                  {item.overdue ? "overdue" : item.dueLabel ? "due" : "open"}
+                </span>
+                <Link
+                  href={item.nextLessonId ? `/learn/${item.nextLessonId}` : `/classes/${item.code}`}
+                  className="min-w-0 flex-1 truncate font-medium hover:text-[var(--accent)]"
+                >
+                  {item.title}
+                </Link>
+                <span className="text-[11px] tabular-nums text-[var(--muted)]">
+                  {item.done}/{item.total}
+                </span>
+                <span className="text-[11px] text-[var(--muted)]">
+                  {item.dueLabel ? item.dueLabel : "no deadline"} · @{item.coachHandle}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Link
         href={`/learn/${nextLesson.id}`}
@@ -184,7 +243,9 @@ export default function LearnOverview({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {chapter.lessons.map((lesson, lessonIndex) => {
                   const isDone = done.includes(lesson.id);
-                  const isLocked = lesson.tier === "pro" && !pro;
+                  // A lesson a class set stays open: the coach already paid for it.
+                  const byClass = lesson.tier === "pro" && !pro && unlockedByClass.includes(lesson.id);
+                  const isLocked = lesson.tier === "pro" && !pro && !byClass;
                   const card = (
                     <>
                       <span className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[var(--muted)]">
@@ -195,6 +256,11 @@ export default function LearnOverview({
                           {lesson.tier === "pro" && (
                             <span className="rounded bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9px] text-[var(--accent)]">
                               pro
+                            </span>
+                          )}
+                          {byClass && (
+                            <span className="rounded bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9px] text-[var(--accent)]">
+                              class
                             </span>
                           )}
                           {isDone && <span className="text-[var(--accent)]">✓</span>}

@@ -277,27 +277,30 @@ model Review {
 /// A real account. The community is readable without one, but publishing a
 /// study and writing a note both require signing in.
 model User {
-  id             String          @id @default(cuid())
-  email          String          @unique
+  id             String            @id @default(cuid())
+  email          String            @unique
   /// Lowercase, unique, shown next to every study and note this user writes.
-  handle         String          @unique
+  handle         String            @unique
   passwordHash   String
   /// Set by clicking the link in the verification email. Unverified accounts
   /// can read everything but cannot publish or write notes.
-  emailVerified  Boolean         @default(false)
-  createdAt      DateTime        @default(now())
+  emailVerified  Boolean           @default(false)
+  createdAt      DateTime          @default(now())
   studies        Study[]
   comments       Comment[]
   sessions       Session[]
   emailTokens    EmailToken[]
-  hostedDuels    Duel[]          @relation("DuelHost")
-  joinedDuels    Duel[]          @relation("DuelGuest")
+  hostedDuels    Duel[]            @relation("DuelHost")
+  joinedDuels    Duel[]            @relation("DuelGuest")
   ratings        PlayerRating[]
   ratingPoints   RatingPoint[]
   games          Game[]
   puzzleAttempts PuzzleAttempt[]
   subscription   Subscription?
   lessons        LessonProgress[]
+  coaching       Classroom[]       @relation("ClassCoach")
+  memberships    ClassroomMember[]
+  assignments    Assignment[]      @relation("AssignmentAuthor")
 }
 
 /// One row per lesson a signed-in student has touched. `completedAt` is the
@@ -312,6 +315,59 @@ model LessonProgress {
 
   @@id([userId, lessonId])
   @@index([userId, openedAt])
+}
+
+/// A class a coach runs. The coach pays for Pro; the students join with a code
+/// and pay nothing, which is the whole shape of a school sale.
+model Classroom {
+  id          String            @id @default(cuid())
+  /// Six characters from an alphabet without I/O/0/1, because people read these
+  /// out loud and type them off a whiteboard.
+  code        String            @unique
+  name        String
+  description String            @default("")
+  coachId     String
+  coach       User              @relation("ClassCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  members     ClassroomMember[]
+  assignments Assignment[]
+
+  @@index([coachId])
+}
+
+/// One student in one class. Leaving deletes the row; a rejoin creates it again,
+/// so `joinedAt` is always the current enrolment, not the first ever.
+model ClassroomMember {
+  classroomId String
+  userId      String
+  joinedAt    DateTime  @default(now())
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([classroomId, userId])
+  @@index([userId])
+}
+
+/// Work a coach set: one or more lessons, optionally by a date.
+/// Completion is read from LessonProgress rather than stored here — a lesson is
+/// finished or it is not, and there is exactly one place that already knows.
+model Assignment {
+  id          String    @id @default(cuid())
+  classroomId String
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  title       String
+  note        String    @default("")
+  /// Lesson ids from the curriculum. Checked against the code-defined lessons
+  /// before they are written, so a typo cannot create unopenable work.
+  lessonIds   String[]
+  dueAt       DateTime?
+  createdById String
+  createdBy   User      @relation("AssignmentAuthor", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([classroomId, createdAt])
 }
 
 /// One rating per account per time-control family. Puzzle is the same table,

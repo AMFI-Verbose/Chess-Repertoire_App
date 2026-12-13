@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { getViewer } from "@/lib/auth";
+import { lessonsAssignedTo } from "@/lib/classes";
 import { lessonById } from "@/lib/learn";
 import {
   importCompletedLessons,
@@ -26,8 +27,12 @@ export async function completeLessonForAccount(lessonId: string): Promise<{ ok: 
   const viewer = await getViewer();
   const lesson = lessonById(lessonId);
   if (!viewer || !lesson) return { ok: false };
-  // A Pro chapter cannot be completed through a direct call either.
-  if (lesson.tier === "pro" && !viewer.pro) return { ok: false };
+  // A Pro chapter cannot be completed through a direct call either — unless a
+  // class set it, which is the same rule the lesson page applies.
+  if (lesson.tier === "pro" && !viewer.pro) {
+    const assigned = await lessonsAssignedTo(viewer.id);
+    if (!assigned.includes(lesson.id)) return { ok: false };
+  }
 
   await recordLessonCompleted(viewer.id, lessonId);
   revalidatePath("/learn");

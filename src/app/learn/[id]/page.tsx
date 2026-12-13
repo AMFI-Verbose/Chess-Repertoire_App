@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import LearnPlayer from "@/components/LearnPlayer";
 import LessonPreview from "@/components/LessonPreview";
 import { getViewer } from "@/lib/auth";
+import { lessonsAssignedTo } from "@/lib/classes";
 import { chapterOf, lessonById } from "@/lib/learn";
 
 export async function generateMetadata({
@@ -28,10 +29,14 @@ export default async function LessonPage({
 
   const lessonNumber = chapter.lessons.findIndex((item) => item.id === id) + 1;
   const viewer = await getViewer();
+  // Work a class set is always open to that class, even inside a Pro chapter:
+  // the coach has already paid for the shelf it came from.
+  const assigned = viewer ? await lessonsAssignedTo(viewer.id) : [];
+  const fromClass = assigned.includes(lesson.id);
 
   // The paywall is decided here, on the server, from the subscription row —
   // never from a flag the browser could set.
-  if (lesson.tier === "pro" && !viewer?.pro) {
+  if (lesson.tier === "pro" && !viewer?.pro && !fromClass) {
     return (
       <main className="mx-auto w-full max-w-4xl px-6 py-12">
         <Link
@@ -93,6 +98,7 @@ export default async function LessonPage({
   return (
     <LearnPlayer
       signedIn={Boolean(viewer)}
+      fromClass={fromClass && !viewer?.pro}
       lesson={lesson}
       chapterTitle={chapter.title}
       lessonNumber={lessonNumber}

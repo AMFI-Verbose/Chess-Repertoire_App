@@ -27,6 +27,7 @@ export default function LearnPlayer({
   lessonNumber,
   lessonTotal,
   signedIn = false,
+  fromClass = false,
 }: {
   lesson: Lesson;
   chapterTitle: string;
@@ -34,6 +35,8 @@ export default function LearnPlayer({
   lessonTotal: number;
   /** Signed-in students keep progress on the account, not the device. */
   signedIn?: boolean;
+  /** Opened because a class set this lesson, not because this account is Pro. */
+  fromClass?: boolean;
 }) {
   const [index, setIndex] = useState(0);
   const [fen, setFen] = useState(lesson.startFen ?? START_FEN);
@@ -367,6 +370,11 @@ export default function LearnPlayer({
           <div>
             <p className="text-[11px] uppercase tracking-wider text-[var(--muted)]">
               Lesson {lessonNumber} of {lessonTotal} · {lesson.minutes} min · {xp} XP
+              {fromClass && (
+                <span className="ml-2 rounded bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-[var(--accent)]">
+                  set by your class
+                </span>
+              )}
             </p>
             <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">{lesson.title}</h1>
             <p className="text-sm text-[var(--muted)]">{lesson.blurb}</p>

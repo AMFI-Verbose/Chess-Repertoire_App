@@ -43,6 +43,31 @@ Every lesson is replayed by `scripts/check-lessons.mts` before every build —
 illegal moves, a mate that is not mate, or `say` text that is missing fails the
 build.
 
+### Classes
+
+`/classes` is the teacher-facing half of Learn. A coach on Pro opens a class,
+gets a six-character code (no I/O/0/1, because it gets read aloud) and sets
+lessons for it — a whole chapter in one click, a due date if it matters, a note
+if it helps. Students join with the code and pay nothing.
+
+Nothing about an assignment stores "done". `Assignment` is a question — *these
+lessons, by this date* — asked against `LessonProgress`, which already knows.
+So a student who finished a lesson last month shows as done the moment it is
+set, the coach's roster is a read rather than a second bookkeeping system, and
+an assignment can never disagree with the student's own Learn page. Removing an
+assignment leaves every student's progress untouched.
+
+Work a class sets opens even inside a Pro chapter: the coach paid for the shelf
+it came from, and an assignment a student cannot open would be the one failure
+classroom software must not have. The lesson shows a small "set by your class"
+badge so the reason is visible. Students see their own status and a headcount,
+never the roster; the coach sees every student's per-lesson progress, plus who
+has drifted (last opened a lesson). `npm run check:classes` walks all of it
+against the real database — codes, joins, refusals, the 2-student matrix, leave,
+and the cascade when a coach deletes their account.
+
+The full design notes are in [docs/CLASSES.md](docs/CLASSES.md).
+
 ### Openings, step by step
 
 Pick any of the 3,865 lines and the board walks through it: play/pause, step
@@ -372,6 +397,7 @@ createdb chess_repertoire`, then the example URL above just works.
 | `npm run db:puzzles` | Import tactics from Lichess's puzzle archive (needs `.cache/…csv.zst`) |
 | `npm run db:reset` | Wipe + migrate + reseed everything |
 | `npm run db:deploy` | `prisma migrate deploy` — the deploy-time migration step |
+| `npm run check:classes` | Walk classes/assignments against the real database |
 
 ---
 
@@ -430,6 +456,8 @@ to move, so a move's cost is `best - (-score_after)`:
 - Analysis runs on demand; a 60-move game takes roughly ten seconds at 600 ms
   per position, then it is cached.
 - Spaced-repetition drilling (`Review` table exists, unused) is the next milestone.
+- Classes have one coach, no co-teacher, and no notification when work is set —
+  it appears on the student's Learn page but nothing is emailed.
 - Stockfish here is the **lite** build: ~250 Elo below full Stockfish, but 1.8 MB and no COOP/COEP headers.
 
 ## Roadmap

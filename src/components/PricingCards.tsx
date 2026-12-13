@@ -116,6 +116,7 @@ export default function PricingCards({
 
         <ul className="mt-5 flex flex-1 flex-col gap-2 text-[12.5px] leading-relaxed">
           <li>▸ Every chapter of the course, including the ones still being written</li>
+          <li>▸ Classes: set work for students, with a roster that fills itself in</li>
           <li>▸ The full lesson library as it grows</li>
           <li>▸ Cancel from Settings in two clicks</li>
           <li className="text-[var(--muted)]">▸ Everything in Free</li>
