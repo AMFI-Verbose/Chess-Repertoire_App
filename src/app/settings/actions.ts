@@ -12,6 +12,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { sendEmailChangeEmail } from "@/lib/mail";
+import { endStripeSubscription } from "@/lib/billing";
 
 export type SettingResult =
   | { ok: true; message?: string; devLink?: string }
@@ -212,6 +213,19 @@ export async function deleteAccount(input: {
       ok: false,
       error:
         "Finish or resign your game in progress first — deleting now would take it away from your opponent.",
+    };
+  }
+
+  // Stop the card before the account disappears, otherwise Stripe keeps
+  // charging a customer whose login no longer exists.
+  try {
+    await endStripeSubscription(viewer.id);
+  } catch (error) {
+    console.error("[billing] could not end subscription on delete:", error);
+    return {
+      ok: false,
+      error:
+        "Your Pro subscription could not be stopped just now, so nothing was deleted. Cancel it under Manage billing and try again.",
     };
   }
 

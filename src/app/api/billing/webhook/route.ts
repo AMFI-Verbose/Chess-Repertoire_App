@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import { syncSubscription, verifyStripeSignature } from "@/lib/billing";
+import {
+  cancelsAtEnd,
+  periodEndOf,
+  syncSubscription,
+  verifyStripeSignature,
+  type StripeSubscription,
+} from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -17,52 +23,6 @@ export const dynamic = "force-dynamic";
  * Everything else is acknowledged with 200 so Stripe stops retrying.
  */
 
-type StripeSubscription = {
-  id: string;
-  status: string;
-  /**
-   * Older API versions put the period on the subscription; 2025-03-31 and later
-   * moved it onto each item. Both shapes are read, so an account created before
-   * or after that change shows the same renewal date.
-   */
-  current_period_end?: number;
-  /**
-   * Older API versions flag a cancel-at-period-end with this boolean; the
-   * 2025-06-30 baseline dropped it in favour of a `cancel_at` timestamp, so
-   * both are read or a portal cancellation looks like a renewal.
-   */
-  cancel_at_period_end?: boolean;
-  cancel_at?: number | null;
-  canceled_at?: number | null;
-  customer?: string;
-  metadata?: { userId?: string };
-  items?: {
-    data?: {
-      current_period_end?: number;
-      price?: { id?: string };
-    }[];
-  };
-};
-
-function periodEndOf(subscription: StripeSubscription): Date | null {
-  const seconds =
-    subscription.items?.data?.[0]?.current_period_end ??
-    subscription.current_period_end;
-  return seconds ? new Date(seconds * 1000) : null;
-}
-
-/** Will this subscription stop at the end of the paid period? */
-function cancelsAtEnd(subscription: StripeSubscription): boolean {
-  if (subscription.cancel_at_period_end) return true;
-  if (typeof subscription.cancel_at === "number") return true;
-  // `canceled_at` is also set by an immediate cancel, which arrives as
-  // `deleted` and keeps "canceled" as its status.
-  return (
-    typeof subscription.canceled_at === "number" &&
-    subscription.status !== "canceled"
-  );
-}
-
 type StripeCheckoutSession = {
   client_reference_id?: string | null;
   subscription?: string | null;
@@ -74,6 +34,26 @@ type StripeCheckoutSession = {
 function intervalForPriceId(priceId: string | undefined): string {
   if (!priceId) return "monthly";
   return priceId === process.env.STRIPE_PRICE_YEARLY ? "yearly" : "monthly";
+}
+
+/**
+ * Which account does this subscription belong to? Metadata is authoritative,
+ * then the stored subscription id. The customer is only a fallback for a row
+ * that has no subscription id yet: matching on the customer alone would let a
+ * second subscription on the same customer overwrite the first one.
+ */
+async function findUserIdFor(subscription: StripeSubscription): Promise<string | undefined> {
+  const byId = await prisma.subscription.findFirst({
+    where: { providerSubscriptionId: subscription.id },
+    select: { userId: true },
+  });
+  if (byId) return byId.userId;
+  if (!subscription.customer) return undefined;
+  const byCustomer = await prisma.subscription.findFirst({
+    where: { providerCustomerId: subscription.customer, providerSubscriptionId: null },
+    select: { userId: true },
+  });
+  return byCustomer?.userId;
 }
 
 export async function POST(request: Request) {
@@ -121,17 +101,7 @@ export async function POST(request: Request) {
       const subscription = object as StripeSubscription;
       const userId =
         subscription.metadata?.userId ??
-        (
-          await prisma.subscription.findFirst({
-            where: {
-              OR: [
-                { providerSubscriptionId: subscription.id },
-                ...(subscription.customer ? [{ providerCustomerId: subscription.customer }] : []),
-              ],
-            },
-            select: { userId: true },
-          })
-        )?.userId;
+        (await findUserIdFor(subscription));
 
       if (userId) {
         const ended = type === "customer.subscription.deleted";

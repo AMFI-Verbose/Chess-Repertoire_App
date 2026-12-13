@@ -9,6 +9,7 @@ import {
   priceIdFor,
   stripeRequest,
   isPlanId,
+  subscriptionIsActive,
 } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 
@@ -52,13 +53,32 @@ export async function POST(request: Request) {
   if (!price) return NextResponse.json({ error: "That price is missing." }, { status: 500 });
 
   try {
+    // One subscription per account. Without this a second tab (or a double
+    // click) starts a second Stripe subscription and the card is charged twice.
+    const current = await prisma.subscription.findUnique({
+      where: { userId: viewer.id },
+      select: {
+        provider: true,
+        status: true,
+        currentPeriodEnd: true,
+        providerCustomerId: true,
+        cancelAtPeriodEnd: true,
+      },
+    });
+    if (current?.provider === "stripe" && subscriptionIsActive(current)) {
+      return NextResponse.json(
+        {
+          error: current.cancelAtPeriodEnd
+            ? "Pro is already paid through the end of the period. Turn it back on in Manage billing."
+            : "You are already subscribed. Manage the card or the plan in Manage billing.",
+        },
+        { status: 409 },
+      );
+    }
+
     // Reuse the Stripe customer if this account has one; otherwise create it
     // and remember the id on the subscription row.
-    const existing = await prisma.subscription.findUnique({
-      where: { userId: viewer.id },
-      select: { providerCustomerId: true },
-    });
-    let customerId = existing?.providerCustomerId ?? null;
+    let customerId = current?.providerCustomerId ?? null;
     if (!customerId) {
       const customer = await stripeRequest<{ id: string }>("/customers", {
         email: viewer.email,

@@ -39,17 +39,14 @@ export function priceIdFor(plan: PlanId): string | null {
     : process.env.STRIPE_PRICE_YEARLY ?? null;
 }
 
-type SubscriptionRow = {
-  plan: string;
-  interval: string;
+/** The only two columns access depends on. */
+type SubscriptionState = {
   status: string;
-  provider: string;
   currentPeriodEnd: Date | null;
-  cancelAtPeriodEnd: boolean;
 };
 
 /** Active, and not past its paid period. A canceled plan keeps access to the end. */
-export function subscriptionIsActive(sub: SubscriptionRow | null | undefined): boolean {
+export function subscriptionIsActive(sub: SubscriptionState | null | undefined): boolean {
   if (!sub) return false;
   if (sub.status !== "active" && sub.status !== "trialing") return false;
   if (sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() <= Date.now()) return false;
@@ -93,6 +90,52 @@ export async function devGrant(userId: string, plan: PlanId) {
 
 export async function cancelDevGrant(userId: string) {
   await prisma.subscription.deleteMany({ where: { userId, provider: "dev" } });
+}
+
+/**
+ * The pieces of a Stripe subscription this app reads. Field names are Stripe's
+ * snake_case, because the object arrives straight from the webhook payload.
+ */
+export type StripeSubscription = {
+  id: string;
+  status: string;
+  /** Below the 2025-06-30 baseline; newer payloads only fill `cancel_at`. */
+  cancel_at_period_end?: boolean;
+  cancel_at?: number | null;
+  canceled_at?: number | null;
+  current_period_end?: number;
+  customer?: string;
+  metadata?: { userId?: string };
+  items?: {
+    data?: {
+      /** 2025-03-31 moved the period from the subscription onto each item. */
+      current_period_end?: number;
+      price?: { id?: string };
+    }[];
+  };
+};
+
+/** When the paid period runs out: item first, then the older top-level field. */
+export function periodEndOf(subscription: StripeSubscription): Date | null {
+  const seconds =
+    subscription.items?.data?.[0]?.current_period_end ??
+    subscription.current_period_end;
+  return seconds ? new Date(seconds * 1000) : null;
+}
+
+/**
+ * Will this subscription stop at the end of the paid period? Both shapes are
+ * read: older payloads set the boolean, newer ones only set `cancel_at`.
+ */
+export function cancelsAtEnd(subscription: StripeSubscription): boolean {
+  if (subscription.cancel_at_period_end) return true;
+  if (typeof subscription.cancel_at === "number") return true;
+  // `canceled_at` also covers an immediate cancel, which arrives as `deleted`
+  // and carries the "canceled" status.
+  return (
+    typeof subscription.canceled_at === "number" &&
+    subscription.status !== "canceled"
+  );
 }
 
 /**
@@ -179,6 +222,35 @@ export const CHECKOUT_RETURN = {
   success: `${APP_URL}/settings?checkout=success`,
   cancel: `${APP_URL}/pricing?checkout=cancelled`,
 };
+
+/**
+ * Stop a real subscription now. Used when the account goes away: deleting the
+ * row without this would leave Stripe charging a card for an account that no
+ * longer exists. Throws if Stripe refuses, so the caller can stop the delete.
+ */
+export async function endStripeSubscription(userId: string): Promise<void> {
+  if (!billingConfigured()) return;
+  const row = await prisma.subscription.findUnique({
+    where: { userId },
+    select: { provider: true, status: true, providerSubscriptionId: true },
+  });
+  if (!row || row.provider !== "stripe" || !row.providerSubscriptionId) return;
+  if (row.status === "canceled") return;
+
+  const response = await fetch(
+    `${STRIPE_API}/subscriptions/${row.providerSubscriptionId}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` },
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
+  if (response.ok) return;
+  // A subscription Stripe has already dropped is the outcome we wanted.
+  if (response.status === 404) return;
+  const detail = await response.text();
+  throw new Error(`Stripe cancel ${response.status}: ${detail.slice(0, 200)}`);
+}
 
 /** Verify Stripe's `t=…,v1=…` header against the raw body. */
 export async function verifyStripeSignature(

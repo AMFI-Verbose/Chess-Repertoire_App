@@ -405,6 +405,7 @@ createdb chess_repertoire`, then the example URL above just works.
 | `npm run db:reset` | Wipe + migrate + reseed everything |
 | `npm run db:deploy` | `prisma migrate deploy` — the deploy-time migration step |
 | `npm run check:classes` | Walk classes/assignments against the real database |
+| `npm run check:billing` | Check the billing rules (period end, cancellation, webhook signatures) without network |
 
 ---
 
