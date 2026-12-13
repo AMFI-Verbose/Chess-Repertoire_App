@@ -9,6 +9,7 @@ import {
   deleteAssignment,
   removeStudent,
   rotateCode,
+  setArchived,
   updateClass,
 } from "@/app/classes/actions";
 import { CHAPTERS } from "@/lib/learn";
@@ -79,11 +80,13 @@ function Bar({ done, total }: { done: number; total: number }) {
 
 export default function ClassRoom({
   pro,
+  archived,
   classroom,
   students,
   assignments,
 }: {
   pro: boolean;
+  archived: boolean;
   classroom: { code: string; name: string; description: string; createdLabel: string };
   students: Student[];
   assignments: Assignment[];
@@ -144,6 +147,18 @@ export default function ClassRoom({
       setEditing(false);
       router.refresh();
     }
+  }
+
+  async function onArchive() {
+    const question = archived
+      ? "Restore this class? Students can join again and you can set work."
+      : "Archive this class? Nobody new can join and no more work can be set. Everyone keeps their progress, and you can restore it later.";
+    if (!window.confirm(question)) return;
+    setBusy("archive");
+    const result = await setArchived({ code, archived: !archived });
+    setBusy(null);
+    flash(result);
+    if (result.ok) router.refresh();
   }
 
   async function onRotate() {
@@ -267,8 +282,18 @@ export default function ClassRoom({
               <button onClick={() => setEditing(true)} className={quiet} type="button">
                 Edit details
               </button>
+              <button onClick={onArchive} className={quiet} type="button" disabled={busy === "archive"}>
+                {busy === "archive" ? "…" : archived ? "Restore class" : "Archive class"}
+              </button>
             </div>
           </div>
+        )}
+        {archived && (
+          <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-[11.5px] leading-relaxed text-[var(--muted)]">
+            Archived. The class is closed to new students and no more work can be
+            set — everything already assigned stays readable, and every student
+            keeps what they finished.
+          </p>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
@@ -297,7 +322,8 @@ export default function ClassRoom({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-6">
-          {/* Composer */}
+          {/* Composer — hidden when archived: the banner already says why. */}
+          {!archived && (
           <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-sm font-medium">Set work</h2>
@@ -406,6 +432,7 @@ export default function ClassRoom({
               </form>
             )}
           </section>
+          )}
 
           {/* Assignments */}
           <section className="flex flex-col gap-3">
@@ -504,9 +531,15 @@ export default function ClassRoom({
             <h2 className="text-sm font-medium">Roster</h2>
             {students.length === 0 ? (
               <div className="mt-3 rounded-lg border border-dashed border-[var(--line)] px-3 py-5 text-center text-[11px] leading-relaxed text-[var(--muted)]">
-                Nobody yet. Send the code{" "}
-                <span className="font-mono tracking-[0.15em] text-[var(--text)]">{code}</span> —
-                joining takes one field.
+                {archived ? (
+                  "Nobody joined before the class was archived. Restore it to take students."
+                ) : (
+                  <>
+                    Nobody yet. Send the code{" "}
+                    <span className="font-mono tracking-[0.15em] text-[var(--text)]">{code}</span> —
+                    joining takes one field.
+                  </>
+                )}
               </div>
             ) : (
               <ul className="mt-3 flex flex-col divide-y divide-[var(--line)]">

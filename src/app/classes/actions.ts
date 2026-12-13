@@ -181,9 +181,12 @@ export async function assignLessons(input: {
 
   const classroom = await prisma.classroom.findFirst({
     where: { code: normalizeCode(input.code), coachId: viewer.id },
-    select: { id: true },
+    select: { id: true, archivedAt: true },
   });
   if (!classroom) return { ok: false, error: "That class is not yours." };
+  if (classroom.archivedAt) {
+    return { ok: false, error: "This class is archived. Restore it to set more work." };
+  }
 
   const lessonIds = cleanLessonIds(input.lessonIds ?? []);
   if (lessonIds.length === 0) return { ok: false, error: "Pick at least one lesson." };
@@ -233,4 +236,27 @@ export async function deleteAssignment(input: {
   await prisma.assignment.delete({ where: { id: input.assignmentId } });
   revalidatePath(`/classes/${normalizeCode(input.code)}`);
   return { ok: true, message: "Assignment removed. Lesson progress is untouched." };
+}
+/** Archive is how a class ends without losing its history. */
+export async function setArchived(input: {
+  code: string;
+  archived: boolean;
+}): Promise<ClassResult> {
+  const viewer = await getViewer();
+  if (!viewer) return { ok: false, error: "Sign in first." };
+
+  const { count } = await prisma.classroom.updateMany({
+    where: { code: normalizeCode(input.code), coachId: viewer.id },
+    data: { archivedAt: input.archived ? new Date() : null },
+  });
+  if (count === 0) return { ok: false, error: "That class is not yours." };
+
+  revalidatePath("/classes");
+  revalidatePath(`/classes/${normalizeCode(input.code)}`);
+  return {
+    ok: true,
+    message: input.archived
+      ? "Archived. Nobody new can join and no more work can be set; everyone keeps what they did."
+      : "Restored. Students can join again and you can set work.",
+  };
 }

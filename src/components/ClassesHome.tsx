@@ -13,6 +13,7 @@ const primary =
   "rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-[#0b1602] transition hover:opacity-90 disabled:opacity-60";
 
 type CoachCard = {
+  archived: boolean;
   code: string;
   name: string;
   description: string;
@@ -21,6 +22,11 @@ type CoachCard = {
 };
 
 type StudentCard = CoachCard & { coach: string };
+
+/** Open classes first, archived ones last, in both lists. */
+function byArchived<T extends { archived: boolean }>(rooms: T[]): T[] {
+  return [...rooms].sort((a, b) => Number(a.archived) - Number(b.archived));
+}
 
 function Notice({ error, message }: { error: string | null; message: string | null }) {
   if (!error && !message) return null;
@@ -205,14 +211,23 @@ export default function ClassesHome({
         <section className="mt-9">
           <h2 className="text-sm font-medium">Classes you run</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {coached.map((room) => (
+            {byArchived(coached).map((room) => (
               <Link
                 key={room.code}
                 href={`/classes/${room.code}`}
-                className="group rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 transition hover:border-[var(--accent)]"
+                className={`group rounded-xl border bg-[var(--panel)] p-4 transition hover:border-[var(--accent)] ${
+                  room.archived ? "border-dashed border-[var(--line)] opacity-75" : "border-[var(--line)]"
+                }`}
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium">{room.name}</p>
+                  <p className="font-medium">
+                    {room.name}
+                    {room.archived && (
+                      <span className="ml-2 rounded bg-[var(--panel-2)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--muted)] align-middle">
+                        archived
+                      </span>
+                    )}
+                  </p>
                   <span className="font-mono text-[11px] tracking-[0.18em] text-[var(--muted)]">
                     {room.code}
                   </span>
@@ -241,14 +256,23 @@ export default function ClassesHome({
           </p>
         ) : (
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {joined.map((room) => (
+            {byArchived(joined).map((room) => (
               <Link
                 key={room.code}
                 href={`/classes/${room.code}`}
-                className="group rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 transition hover:border-[var(--accent)]"
+                className={`group rounded-xl border bg-[var(--panel)] p-4 transition hover:border-[var(--accent)] ${
+                  room.archived ? "border-dashed border-[var(--line)] opacity-75" : "border-[var(--line)]"
+                }`}
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium">{room.name}</p>
+                  <p className="font-medium">
+                    {room.name}
+                    {room.archived && (
+                      <span className="ml-2 rounded bg-[var(--panel-2)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--muted)] align-middle">
+                        archived
+                      </span>
+                    )}
+                  </p>
                   <span className="text-[11px] text-[var(--muted)]">@{room.coach}</span>
                 </div>
                 <p className="mt-2 text-[11px] text-[var(--muted)]">

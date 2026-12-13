@@ -64,7 +64,8 @@ badge so the reason is visible. Students see their own status and a headcount,
 never the roster; the coach sees every student's per-lesson progress, plus who
 has drifted (last opened a lesson). `npm run check:classes` walks all of it
 against the real database — codes, joins, refusals, the 2-student matrix, leave,
-and the cascade when a coach deletes their account.
+and the cascade when a coach deletes their account. Archiving ends a class
+without deleting it: no new joins, no new work, nothing lost.
 
 The full design notes are in [docs/CLASSES.md](docs/CLASSES.md).
 

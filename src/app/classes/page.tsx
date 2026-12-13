@@ -45,6 +45,7 @@ export default async function ClassesPage() {
     <ClassesHome
       pro={viewer.pro}
       coached={coached.map((room) => ({
+        archived: Boolean(room.archivedAt),
         code: room.code,
         name: room.name,
         description: room.description,
@@ -52,6 +53,7 @@ export default async function ClassesPage() {
         assignments: room._count.assignments,
       }))}
       joined={joined.map((row) => ({
+        archived: Boolean(row.classroom.archivedAt),
         code: row.classroom.code,
         name: row.classroom.name,
         description: row.classroom.description,

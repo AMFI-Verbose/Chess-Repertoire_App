@@ -34,6 +34,7 @@ function statusOf(assignment: Assignment) {
 }
 
 export default function StudentClass({
+  archived,
   classroom,
   coachHandle,
   classmates,
@@ -41,6 +42,7 @@ export default function StudentClass({
   lessonCount,
   assignments,
 }: {
+  archived: boolean;
   classroom: { code: string; name: string; description: string };
   coachHandle: string;
   classmates: number;
@@ -89,12 +91,21 @@ export default function StudentClass({
           </button>
         </div>
 
+        {archived && (
+          <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-[11.5px] leading-relaxed text-[var(--muted)]">
+            This class has finished. The work stays here and still counts — your
+            coach cannot set anything new.
+          </p>
+        )}
+
         {lessonCount > 0 && (
           <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3">
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="text-[var(--muted)]">
                 {doneCount} of {lessonCount} assigned lessons finished
-                {open > 0 ? ` · ${open} still open` : " · all clear"}
+                {open > 0
+                  ? ` · ${open} assignment${open === 1 ? "" : "s"} still open`
+                  : " · all clear"}
               </span>
               <span className="tabular-nums font-medium">{pct}%</span>
             </div>

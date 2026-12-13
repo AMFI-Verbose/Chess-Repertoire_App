@@ -63,7 +63,14 @@ export type CoachAssignment = AssignmentSummary & {
 
 export type CoachView = {
   kind: "coach";
-  classroom: { id: string; code: string; name: string; description: string; createdAt: Date };
+  classroom: {
+    id: string;
+    code: string;
+    name: string;
+    description: string;
+    createdAt: Date;
+    archivedAt: Date | null;
+  };
   students: StudentStatus[];
   assignments: CoachAssignment[];
 };
@@ -77,7 +84,13 @@ export type StudentAssignment = AssignmentSummary & {
 
 export type StudentView = {
   kind: "student";
-  classroom: { id: string; code: string; name: string; description: string };
+  classroom: {
+    id: string;
+    code: string;
+    name: string;
+    description: string;
+    archivedAt: Date | null;
+  };
   coachHandle: string;
   classmates: number;
   assignments: StudentAssignment[];
@@ -249,6 +262,7 @@ export async function getClassroomView(
     code: classroom.code,
     name: classroom.name,
     description: classroom.description,
+    archivedAt: classroom.archivedAt,
   };
 
   if (isCoach) {
@@ -320,8 +334,10 @@ export async function getClassroomView(
 
 /** Open work across every class a student joined — what /learn shows as a strip. */
 export async function openAssignments(userId: string, limit = 3): Promise<OpenAssignment[]> {
+  // Archived classes stay here on purpose: the work still counts, and the Learn
+  // strip should agree with what the class page says.
   const memberships = await prisma.classroomMember.findMany({
-    where: { userId, classroom: { archivedAt: null } },
+    where: { userId },
     select: {
       classroom: {
         select: {

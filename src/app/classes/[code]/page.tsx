@@ -71,6 +71,7 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
     return (
       <ClassRoom
         pro={viewer.pro}
+        archived={Boolean(view.classroom.archivedAt)}
         classroom={{
           code: view.classroom.code,
           name: view.classroom.name,
@@ -109,6 +110,7 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
 
   return (
     <StudentClass
+      archived={Boolean(view.classroom.archivedAt)}
       classroom={{
         code: view.classroom.code,
         name: view.classroom.name,

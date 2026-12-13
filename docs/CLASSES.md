@@ -69,6 +69,14 @@ applies the same rule, so the write path and the read path agree.
 Nothing else unlocks: the rest of the Pro chapter stays behind the paywall, and
 `/learn` marks only the assigned cards as open.
 
+## Ending a class
+
+Archiving is how a class finishes without anything being lost. An archived class
+refuses new students and refuses new work, and both views say why; everything
+already assigned stays readable, every student keeps their progress, and their
+Learn strip keeps showing open work (a deadline is still a deadline). Restore it
+and the code works again. The coach decides; there is no automatic expiry.
+
 ## Codes
 
 Six characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` — no I, O, 0 or 1, because
@@ -96,6 +104,4 @@ coach's account is deleted. It deletes everything it made.
 - One coach per class. A co-teacher is a `ClassroomMember.role` column away.
 - No email when work is set: it appears on the student's Learn page, and the
   coach hands out the code in person.
-- `archivedAt` exists and is respected on join/open queries, but there is no
-  button for it yet.
 - No per-class leaderboard. The roster's progress bars are the leaderboard.

@@ -137,6 +137,24 @@ async function main() {
   check("the student is in one class", studentList.joined.length, 1);
   check("the student runs none", studentList.coached.length, 0);
 
+  // Archiving: no new joins, no disagreement between the class page and Learn.
+  await prisma.classroom.update({
+    where: { id: room.id },
+    data: { archivedAt: new Date() },
+  });
+  check("an archived class refuses new students", await joinClassroom(outsider.id, room.code), {
+    ok: false,
+    error: "That class is archived.",
+  });
+  coachView = await getClassroomView(room.code, coach.id);
+  check("the coach can still read an archived class", Boolean(coachView?.classroom.archivedAt), true);
+  const archivedStudent = await getClassroomView(room.code, s1.id);
+  check("the student can still read it", archivedStudent?.kind, "student");
+  check("its work is still in the Learn strip", (await openAssignments(s2.id)).length, 1);
+  await prisma.classroom.update({ where: { id: room.id }, data: { archivedAt: null } });
+  check("restoring reopens joining", (await joinClassroom(outsider.id, room.code)).ok, true);
+  await leaveClassroom(outsider.id, room.id);
+
   // Removing work and leaving.
   await prisma.assignment.delete({ where: { id: assignment.id } });
   check("assignment is gone", await prisma.assignment.count({ where: { classroomId: room.id } }), 0);
