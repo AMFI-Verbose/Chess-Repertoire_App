@@ -23,7 +23,8 @@
     "stripe:setup": "node scripts/stripe-setup.mjs",
     "check:learn": "tsx scripts/check-learn-progress.mts",
     "stripe:listen": "stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:3000/api/billing/webhook",
-    "check:classes": "tsx scripts/check-classes.mts"
+    "check:classes": "tsx scripts/check-classes.mts",
+    "mail:sink": "node scripts/mail-sink.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

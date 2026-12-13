@@ -261,6 +261,11 @@ page, so the flows are testable with no mail server at all. Messages are
 verification, reset, email change, a short welcome after confirmation, and
 "your coach set some work" when a class assignment is created.
 
+There is also a local sink, so delivery itself can be exercised without a
+provider: `npm run mail:sink` listens on port 1025 and writes each message to
+`.mail/*.eml`, and with `SMTP_HOST=127.0.0.1 SMTP_PORT=1025` in `.env` the app
+sends over real SMTP into those files. Nothing leaves the machine.
+
 ### Billing
 
 One paid plan, two prices: **Pro** at $6/month or $48/year (two months free).
