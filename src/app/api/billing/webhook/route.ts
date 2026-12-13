@@ -26,7 +26,14 @@ type StripeSubscription = {
    * or after that change shows the same renewal date.
    */
   current_period_end?: number;
+  /**
+   * Older API versions flag a cancel-at-period-end with this boolean; the
+   * 2025-06-30 baseline dropped it in favour of a `cancel_at` timestamp, so
+   * both are read or a portal cancellation looks like a renewal.
+   */
   cancel_at_period_end?: boolean;
+  cancel_at?: number | null;
+  canceled_at?: number | null;
   customer?: string;
   metadata?: { userId?: string };
   items?: {
@@ -39,9 +46,21 @@ type StripeSubscription = {
 
 function periodEndOf(subscription: StripeSubscription): Date | null {
   const seconds =
-    subscription.current_period_end ??
-    subscription.items?.data?.[0]?.current_period_end;
+    subscription.items?.data?.[0]?.current_period_end ??
+    subscription.current_period_end;
   return seconds ? new Date(seconds * 1000) : null;
+}
+
+/** Will this subscription stop at the end of the paid period? */
+function cancelsAtEnd(subscription: StripeSubscription): boolean {
+  if (subscription.cancel_at_period_end) return true;
+  if (typeof subscription.cancel_at === "number") return true;
+  // `canceled_at` is also set by an immediate cancel, which arrives as
+  // `deleted` and keeps "canceled" as its status.
+  return (
+    typeof subscription.canceled_at === "number" &&
+    subscription.status !== "canceled"
+  );
 }
 
 type StripeCheckoutSession = {
@@ -116,6 +135,7 @@ export async function POST(request: Request) {
 
       if (userId) {
         const ended = type === "customer.subscription.deleted";
+        const periodEnd = periodEndOf(subscription);
         await syncSubscription({
           userId,
           // A deleted subscription keeps "canceled" so Settings can still show
@@ -125,8 +145,10 @@ export async function POST(request: Request) {
           provider: "stripe",
           providerCustomerId: subscription.customer ?? null,
           providerSubscriptionId: subscription.id,
-          currentPeriodEnd: periodEndOf(subscription),
-          cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+          // Leaving this out keeps the stored date: a renewal event that only
+          // carries a new price should not blank the renewal date.
+          ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+          cancelAtPeriodEnd: cancelsAtEnd(subscription),
         });
       }
     }

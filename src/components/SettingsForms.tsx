@@ -400,9 +400,11 @@ export function DeleteAccountForm({ handle }: { handle: string }) {
 export function BillingActions({
   pro,
   configured,
+  cancelsOn,
 }: {
   pro: boolean;
   configured: boolean;
+  cancelsOn?: string | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -436,7 +438,9 @@ export function BillingActions({
       {pro ? (
         <>
           <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-            Pro is active. {configured ? "Manage the card and invoices in the billing portal." : "This is a local grant, so there is no card on file."}
+            {cancelsOn
+              ? `Canceled — Pro stays on until ${cancelsOn}, then the account drops to Free. Turn it back on in the billing portal.`
+              : `Pro is active. ${configured ? "Manage the card and invoices in the billing portal." : "This is a local grant, so there is no card on file."}`}
           </p>
           <div className="flex flex-wrap gap-2">
             {configured && (

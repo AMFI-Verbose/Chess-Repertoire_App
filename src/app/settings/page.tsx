@@ -100,7 +100,7 @@ export default async function SettingsPage({
             </span>
             {viewer.pro && subscription?.currentPeriodEnd && (
               <span className="text-[11px] text-[var(--muted)]">
-                {subscription.cancelAtPeriodEnd ? "ends" : "renews"}{" "}
+                {subscription.cancelAtPeriodEnd ? "access until" : "renews"}{" "}
                 {when(subscription.currentPeriodEnd)} · {subscription.interval}
               </span>
             )}
@@ -110,7 +110,15 @@ export default async function SettingsPage({
               </span>
             )}
           </div>
-          <BillingActions pro={viewer.pro} configured={billingConfigured()} />
+          <BillingActions
+            pro={viewer.pro}
+            configured={billingConfigured()}
+            cancelsOn={
+              viewer.pro && subscription?.cancelAtPeriodEnd && subscription.currentPeriodEnd
+                ? when(subscription.currentPeriodEnd)
+                : null
+            }
+          />
         </Section>
 
         <Section title="Handle" note="Your public name across studies, notes and duels.">
