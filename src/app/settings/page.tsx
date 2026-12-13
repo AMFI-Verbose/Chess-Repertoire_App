@@ -118,6 +118,7 @@ export default async function SettingsPage({
                 ? when(subscription.currentPeriodEnd)
                 : null
             }
+            hasBilling={Boolean(subscription?.providerCustomerId)}
           />
         </Section>
 

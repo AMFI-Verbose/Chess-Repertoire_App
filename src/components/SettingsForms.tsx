@@ -401,10 +401,13 @@ export function BillingActions({
   pro,
   configured,
   cancelsOn,
+  hasBilling,
 }: {
   pro: boolean;
   configured: boolean;
   cancelsOn?: string | null;
+  /** A Stripe customer exists, so past invoices are still reachable. */
+  hasBilling?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -482,6 +485,11 @@ export function BillingActions({
             <Link href="/pricing" className={primary}>
               Upgrade to Pro
             </Link>
+            {configured && hasBilling && (
+              <button type="button" onClick={() => go("portal")} className={quiet}>
+                {busy === "portal" ? "Opening…" : "Billing history"}
+              </button>
+            )}
           </div>
         </>
       )}
