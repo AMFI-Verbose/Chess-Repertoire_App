@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 
 import { LESSONS, lessonById } from "@/lib/learn";
+import { sendAssignmentEmail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -47,6 +48,8 @@ export type AssignmentSummary = {
 export type StudentStatus = {
   userId: string;
   handle: string;
+  /** An unconfirmed address cannot receive assignment mail. */
+  emailVerified: boolean;
   joinedAt: Date;
   /** Lessons of this assignment finished, by index of `lessonIds`. */
   done: string[];
@@ -227,7 +230,11 @@ export async function getClassroomView(
       coach: { select: { id: true, handle: true } },
       members: {
         orderBy: { joinedAt: "asc" },
-        select: { userId: true, joinedAt: true, user: { select: { handle: true } } },
+        select: {
+          userId: true,
+          joinedAt: true,
+          user: { select: { handle: true, emailVerified: true } },
+        },
       },
       assignments: { orderBy: { createdAt: "desc" } },
     },
@@ -269,6 +276,7 @@ export async function getClassroomView(
     const students: StudentStatus[] = classroom.members.map((row) => ({
       userId: row.userId,
       handle: row.user.handle,
+      emailVerified: row.user.emailVerified,
       joinedAt: row.joinedAt,
       done: [...(doneByUser.get(row.userId) ?? [])],
       totalDone: doneByUser.get(row.userId)?.size ?? 0,
@@ -405,4 +413,94 @@ export async function lessonsAssignedTo(userId: string): Promise<string[]> {
     select: { lessonIds: true },
   });
   return [...new Set(rows.flatMap((row) => row.lessonIds))];
+}
+
+export type NotifyResult = {
+  emailed: number;
+  unverified: number;
+  throttled: number;
+  /** Links the dev transport could not send; the coach sees them instead. */
+  devLinks: string[];
+};
+
+const NOTIFY_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Tell the class by email. One message per student per class per hour: a coach
+ * who sets five chapters in a row should not turn into five emails, and the
+ * message links to the class page where everything is listed anyway.
+ *
+ * Unconfirmed addresses are skipped on purpose — a typo at signup should not
+ * become mail to a stranger. The coach is told how many were skipped.
+ */
+export async function notifyAssignment(input: {
+  classroomId: string;
+  code: string;
+  className: string;
+  coachHandle: string;
+  lessonIds: string[];
+  title: string;
+  dueAt: Date | null;
+}): Promise<NotifyResult> {
+  const members = await prisma.classroomMember.findMany({
+    where: { classroomId: input.classroomId },
+    select: {
+      userId: true,
+      notifiedAt: true,
+      user: { select: { email: true, emailVerified: true, handle: true } },
+    },
+  });
+
+  const lessons = input.lessonIds
+    .map((id) => lessonById(id))
+    .filter((lesson): lesson is NonNullable<typeof lesson> => Boolean(lesson))
+    .map((lesson) => ({ id: lesson.id, title: lesson.title, minutes: lesson.minutes }));
+
+  const result: NotifyResult = { emailed: 0, unverified: 0, throttled: 0, devLinks: [] };
+  if (lessons.length === 0) return result;
+
+  const dueLabel = input.dueAt
+    ? new Intl.DateTimeFormat("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }).format(input.dueAt)
+    : null;
+
+  const now = Date.now();
+  for (const member of members) {
+    if (!member.user.emailVerified) {
+      result.unverified += 1;
+      continue;
+    }
+    if (member.notifiedAt && now - member.notifiedAt.getTime() < NOTIFY_WINDOW_MS) {
+      result.throttled += 1;
+      continue;
+    }
+
+    const delivery = await sendAssignmentEmail({
+      to: member.user.email,
+      studentHandle: member.user.handle,
+      coachHandle: input.coachHandle,
+      className: input.className,
+      code: input.code,
+      title: input.title,
+      lessons,
+      dueLabel,
+    });
+    // In dev with no mail server the delivery is a link; tag it with who it was
+    // for, otherwise a class of five yields five identical strings.
+    if (!delivery.delivered && delivery.devLink) {
+      result.devLinks.push(`${member.user.email} — ${delivery.devLink}`);
+    }
+    result.emailed += 1;
+
+    await prisma.classroomMember.update({
+      where: { classroomId_userId: { classroomId: input.classroomId, userId: member.userId } },
+      data: { notifiedAt: new Date() },
+    });
+  }
+
+  return result;
 }

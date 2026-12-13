@@ -18,6 +18,7 @@ import {
   leaveClassroom,
   listMyClasses,
   normalizeCode,
+  notifyAssignment,
   openAssignments,
 } from "../src/lib/classes";
 import { LESSONS } from "../src/lib/learn";
@@ -93,6 +94,38 @@ async function main() {
       createdById: coach.id,
     },
   });
+
+  // Mail: unconfirmed addresses are skipped, one per student per hour, and the
+  // dev transport hands the coach a link instead of pretending to send.
+  const mailFor = () =>
+    notifyAssignment({
+      classroomId: room.id,
+      code: room.code,
+      className: room.name,
+      coachHandle: coach.handle,
+      lessonIds,
+      title: assignment.title,
+      dueAt: null,
+    });
+
+  let mail = await mailFor();
+  check("unconfirmed addresses get no mail", [mail.emailed, mail.unverified], [0, 2]);
+  await prisma.user.update({ where: { id: s1.id }, data: { emailVerified: true } });
+  mail = await mailFor();
+  check("a confirmed student is mailed", mail.emailed, 1);
+  check("no mail server hands the coach a link", mail.devLinks.length, 1);
+  check("the link names the address it was for", mail.devLinks[0].startsWith(s1.email), true);
+  check(
+    "the stamp is written",
+    Boolean(
+      await prisma.classroomMember
+        .findFirst({ where: { classroomId: room.id, userId: s1.id } })
+        .then((row) => row?.notifiedAt),
+    ),
+    true,
+  );
+  mail = await mailFor();
+  check("a second mail inside the hour is held back", [mail.emailed, mail.throttled], [0, 1]);
 
   // Before anyone works: the coach sees 0 of 4 (2 lessons × 2 students).
   let coachView = await getClassroomView(room.code, coach.id);

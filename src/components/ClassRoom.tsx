@@ -25,6 +25,7 @@ const quiet =
 type Student = {
   userId: string;
   handle: string;
+  emailVerified: boolean;
   joinedLabel: string;
   totalDone: number;
   lastActiveLabel: string;
@@ -110,6 +111,7 @@ export default function ClassRoom({
   const [dueDate, setDueDate] = useState("");
   const [note, setNote] = useState("");
   const [composing, setComposing] = useState(false);
+  const [devLinks, setDevLinks] = useState<string[]>([]);
 
   const chapter = useMemo(
     () => CHAPTERS.find((item) => item.id === chapterId) ?? CHAPTERS[0],
@@ -133,7 +135,7 @@ export default function ClassRoom({
       setCopied(key);
       window.setTimeout(() => setCopied((value) => (value === key ? null : value)), 1600);
     } catch {
-      setError("Could not copy. Select the code by hand.");
+      setError(`Copying is blocked in this browser. Select this by hand: ${text}`);
     }
   }
 
@@ -189,6 +191,7 @@ export default function ClassRoom({
     const result = await assignLessons({ code, lessonIds: picked, dueDate, note });
     setComposing(false);
     flash(result);
+    setDevLinks(result.ok ? (result.notify?.devLinks ?? []) : []);
     if (result.ok) {
       setPicked([]);
       setNote("");
@@ -316,6 +319,26 @@ export default function ClassRoom({
         {(error || message) && (
           <div className="mt-3 max-w-2xl">
             <Notice error={error} message={message} />
+            {devLinks.length > 0 && (
+              <div className="mt-2 rounded-lg border border-[var(--line)] bg-[var(--panel-2)] px-3 py-2 text-[11px] leading-relaxed text-[var(--muted)]">
+                <p className="font-medium text-[var(--text)]">
+                  No mail server is configured, so nothing was delivered. These are the
+                  messages that would have gone out:
+                </p>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {devLinks.slice(0, 3).map((link) => (
+                    <li key={link} className="break-all font-mono text-[10.5px]">
+                      {link}
+                    </li>
+                  ))}
+                </ul>
+                {devLinks.length > 3 && <p>…and {devLinks.length - 3} more.</p>}
+                <p className="mt-1">
+                  Set <span className="font-mono">RESEND_API_KEY</span> or{" "}
+                  <span className="font-mono">SMTP_HOST</span> to really send.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -557,6 +580,17 @@ export default function ClassRoom({
                         {student.lastActiveLabel === "hasn't opened a lesson"
                           ? student.lastActiveLabel
                           : `active ${student.lastActiveLabel}`}
+                        {!student.emailVerified && (
+                          <span
+                            className="ml-1 text-amber-600"
+                            title="Address not confirmed, so assignment mail cannot reach them."
+                          >
+                            · email unconfirmed
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[10px] text-[var(--muted)]">
+                        joined {student.joinedLabel}
                       </p>
                     </div>
                     <button

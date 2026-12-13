@@ -81,6 +81,7 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
         students={view.students.map((student) => ({
           userId: student.userId,
           handle: student.handle,
+          emailVerified: student.emailVerified,
           joinedLabel: short.format(student.joinedAt),
           totalDone: student.totalDone,
           lastActiveLabel: student.lastActive

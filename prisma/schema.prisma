@@ -343,6 +343,9 @@ model ClassroomMember {
   classroomId String
   userId      String
   joinedAt    DateTime  @default(now())
+  /// When this student was last emailed about new work in this class. Used to
+  /// send one notice per class per hour rather than one per assignment.
+  notifiedAt  DateTime?
   classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

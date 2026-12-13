@@ -11,6 +11,8 @@ import {
   leaveClassroom,
   makeJoinCode,
   normalizeCode,
+  notifyAssignment,
+  type NotifyResult,
 } from "@/lib/classes";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
@@ -23,7 +25,7 @@ import { rateLimit } from "@/lib/rate-limit";
  */
 
 export type ClassResult =
-  | { ok: true; code?: string; message?: string }
+  | { ok: true; code?: string; message?: string; notify?: NotifyResult }
   | { ok: false; error: string };
 
 const NAME_MIN = 2;
@@ -181,7 +183,13 @@ export async function assignLessons(input: {
 
   const classroom = await prisma.classroom.findFirst({
     where: { code: normalizeCode(input.code), coachId: viewer.id },
-    select: { id: true, archivedAt: true },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      archivedAt: true,
+      coach: { select: { handle: true } },
+    },
   });
   if (!classroom) return { ok: false, error: "That class is not yours." };
   if (classroom.archivedAt) {
@@ -200,7 +208,7 @@ export async function assignLessons(input: {
     dueAt = parsed;
   }
 
-  await prisma.assignment.create({
+  const assignment = await prisma.assignment.create({
     data: {
       classroomId: classroom.id,
       title: assignmentTitle(lessonIds),
@@ -211,11 +219,43 @@ export async function assignLessons(input: {
     },
   });
 
+  // Mail is a courtesy, never a condition: the assignment is already saved and
+  // visible on every student's Learn page before this runs.
+  const notify = await notifyAssignment({
+    classroomId: classroom.id,
+    code: classroom.code,
+    className: classroom.name,
+    coachHandle: classroom.coach.handle,
+    lessonIds,
+    title: assignment.title,
+    dueAt,
+  }).catch((error) => {
+    console.error("assignment mail failed:", error);
+    return { emailed: 0, unverified: 0, throttled: 0, devLinks: [] } satisfies NotifyResult;
+  });
+
   revalidatePath(`/classes/${normalizeCode(input.code)}`);
-  return {
-    ok: true,
-    message: `Set for ${lessonIds.length} lesson${lessonIds.length === 1 ? "" : "s"}. Students see it on Learn now.`,
-  };
+
+  const parts = [
+    `Set for ${lessonIds.length} lesson${lessonIds.length === 1 ? "" : "s"} — it is on every student's Learn page now.`,
+  ];
+  if (notify.emailed > 0) {
+    parts.push(`Emailed ${notify.emailed} ${notify.emailed === 1 ? "student" : "students"}.`);
+  }
+  if (notify.unverified > 0) {
+    parts.push(
+      `${notify.unverified} ${notify.unverified === 1 ? "student has" : "students have"} an unconfirmed address, so no mail went out.`,
+    );
+  }
+  if (notify.emailed === 0 && notify.unverified === 0 && notify.throttled === 0) {
+    parts.push("Nobody has joined this class yet, so no mail went out.");
+  }
+  if (notify.throttled > 0) {
+    parts.push(
+      `${notify.throttled} already had an email within the hour, so no second copy.`,
+    );
+  }
+  return { ok: true, message: parts.join(" "), notify };
 }
 
 export async function deleteAssignment(input: {

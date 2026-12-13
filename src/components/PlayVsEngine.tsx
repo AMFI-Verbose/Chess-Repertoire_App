@@ -699,7 +699,7 @@ export default function PlayVsEngine({
                     <p className="text-xl font-semibold">{result ?? "Game over"}</p>
                   </div>
                   <p className="mt-1 text-xs text-[var(--muted)]">
-                    {moves.length} {moves.length === 1 ? "move" : "moves"} ·
+                    {moves.length} {moves.length === 1 ? "move" : "moves"} ·{" "}
                     {opponentName}
                     {clockOn ? ` · ${timeControl.label}` : ""}
                   </p>
@@ -905,7 +905,7 @@ export default function PlayVsEngine({
                 {isCharacter ? `${bot.name} · ${bot.style}` : `Stockfish · ${engineLevel.name}`}
               </p>
               <p className="mt-0.5 text-xs text-[var(--muted)]">
-                {clockOn ? `${timeControl.label} ${timeControl.category}` : "No clock"} ·
+                {clockOn ? `${timeControl.label} ${timeControl.category}` : "No clock"} ·{" "}
                 {isCharacter ? `≈${bot.rating} Elo · ${bot.style}` : `level ${engineLevel.level} · skill ${engineLevel.skill}`}
               </p>
             </div>

@@ -99,9 +99,22 @@ and then asserts what all three of them can see — the 2×2 matrix, the Learn
 strip emptying, the roster not leaking to students, and the cascade when the
 coach's account is deleted. It deletes everything it made.
 
+## Mail when work is set
+
+Setting work writes the assignment first and mails second: a mail failure can
+never lose the assignment, and every student sees it on Learn regardless.
+
+- One message per student per class per hour (`ClassroomMember.notifiedAt`), so
+  a coach setting five chapters in a row produces one mail, not five.
+- Students with an unconfirmed address are skipped — a typo at signup should not
+  become mail to a stranger. The roster marks them `email unconfirmed` and the
+  coach is told how many were skipped.
+- With no mail server configured the dev transport returns the link instead, and
+  the coach sees "this is what would have gone out" with each address.
+
 ## Not built (deliberately)
 
 - One coach per class. A co-teacher is a `ClassroomMember.role` column away.
-- No email when work is set: it appears on the student's Learn page, and the
-  coach hands out the code in person.
+- No per-assignment reminder: setting work sends one mail per student per class
+  per hour, and that is the only message. No due-date nudge the night before.
 - No per-class leaderboard. The roster's progress bars are the leaderboard.

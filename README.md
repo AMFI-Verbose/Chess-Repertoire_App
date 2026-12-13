@@ -258,7 +258,8 @@ one of these endpoints is rate-limited per IP and per account.
 Mail has three transports in `src/lib/mail.ts`: Resend, SMTP, or — with neither
 configured — a development fallback that prints the link and hands it back to the
 page, so the flows are testable with no mail server at all. Messages are
-verification, reset, email change and a short welcome after confirmation.
+verification, reset, email change, a short welcome after confirmation, and
+"your coach set some work" when a class assignment is created.
 
 ### Billing
 
@@ -457,8 +458,9 @@ to move, so a move's cost is `best - (-score_after)`:
 - Analysis runs on demand; a 60-move game takes roughly ten seconds at 600 ms
   per position, then it is cached.
 - Spaced-repetition drilling (`Review` table exists, unused) is the next milestone.
-- Classes have one coach, no co-teacher, and no notification when work is set —
-  it appears on the student's Learn page but nothing is emailed.
+- Classes have one coach and no co-teacher. Setting work mails the class (one
+  message per student per hour, unconfirmed addresses skipped); there is no
+  reminder before a due date.
 - Stockfish here is the **lite** build: ~250 Elo below full Stockfish, but 1.8 MB and no COOP/COEP headers.
 
 ## Roadmap

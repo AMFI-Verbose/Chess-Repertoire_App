@@ -310,7 +310,7 @@ export default function PlayHub({
                             @{duel.hostHandle}
                           </p>
                           <p className="text-[10.5px] text-[var(--muted)]">
-                            {tcLabel(duel)} · plays {duel.hostColor === "white" ? "black" : "white"} ·
+                            {tcLabel(duel)} · plays {duel.hostColor === "white" ? "black" : "white"} ·{" "}
                             hosted {when(duel.createdAt)}
                           </p>
                         </div>

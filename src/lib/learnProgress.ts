@@ -14,14 +14,12 @@ export type LearnProgress = {
   recent: string[];
   /** ISO dates (YYYY-MM-DD) on which at least one lesson was finished. */
   days: string[];
-  /** Preview entitlement for the Pro chapters, until accounts and billing exist. */
-  pro: boolean;
 };
 
 const KEY = "chess.learn.v2";
 
 export function emptyProgress(): LearnProgress {
-  return { completed: [], recent: [], days: [], pro: true };
+  return { completed: [], recent: [], days: [] };
 }
 
 export function loadProgress(): LearnProgress {
@@ -42,7 +40,6 @@ export function loadProgress(): LearnProgress {
       completed: Array.isArray(parsed.completed) ? parsed.completed : [],
       recent: Array.isArray(parsed.recent) ? parsed.recent : [],
       days: Array.isArray(parsed.days) ? parsed.days : [],
-      pro: typeof parsed.pro === "boolean" ? parsed.pro : true,
     };
   } catch {
     return emptyProgress();

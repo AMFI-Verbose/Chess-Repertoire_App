@@ -308,3 +308,58 @@ export async function confirmEmailChange(token: string) {
   await prisma.emailToken.deleteMany({ where: { userId: row.userId, kind: "email" } });
   return updated;
 }
+/* -------------------------------------------------------------- class work */
+
+/**
+ * "Your coach set you something." Deliberately plain: what, by when, one link
+ * to the class and one per lesson. No dashboard noise, no streak guilt.
+ */
+export async function sendAssignmentEmail(input: {
+  to: string;
+  studentHandle: string;
+  coachHandle: string;
+  className: string;
+  code: string;
+  title: string;
+  lessons: { id: string; title: string; minutes: number }[];
+  dueLabel: string | null;
+}): Promise<Delivery> {
+  const classLink = `${APP_URL}/classes/${input.code}`;
+  const minutes = input.lessons.reduce((sum, lesson) => sum + lesson.minutes, 0);
+  const subject = `@${input.coachHandle} set work for ${input.className}`;
+
+  const text = [
+    `Hi @${input.studentHandle},`,
+    "",
+    `@${input.coachHandle} added an assignment to ${input.className}:`,
+    input.lessons.map((lesson) => `  · ${lesson.title} (${lesson.minutes} min)`).join("\n"),
+    "",
+    input.dueLabel ? `Due ${input.dueLabel}. About ${minutes} minutes of work.` : `About ${minutes} minutes of work. No deadline.`,
+    "",
+    "Open it: " + classLink,
+    "Straight to the first lesson: " + `${APP_URL}/learn/${input.lessons[0].id}`,
+    "",
+    "Finished lessons already count, so anything you have done before is ticked.",
+  ].join("\n");
+
+  const html = `
+    <div style="font-family:system-ui,sans-serif;background:#12100e;padding:32px;color:#e9e5de;max-width:520px">
+      <p style="color:#9bc700;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;margin:0 0 6px">${input.className}</p>
+      <h2 style="margin:0 0 12px">${input.title}</h2>
+      <p style="color:#a8a29e;margin:0 0 16px">
+        @${input.coachHandle} set ${input.lessons.length} lesson${input.lessons.length === 1 ? "" : "s"} for your class${input.dueLabel ? `, due ${input.dueLabel}` : ""}.
+      </p>
+      <ul style="color:#e9e5de;padding-left:18px;margin:0 0 20px;line-height:1.7">
+        ${input.lessons
+          .map(
+            (lesson) =>
+              `<li><a href="${APP_URL}/learn/${lesson.id}" style="color:#e9e5de">${lesson.title}</a> <span style="color:#78716c">· ${lesson.minutes} min</span></li>`,
+          )
+          .join("")}
+      </ul>
+      <a href="${classLink}" style="display:inline-block;background:#9bc700;color:#04231d;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open the class</a>
+      <p style="color:#78716c;font-size:12px;margin-top:20px">Anything you finished before still counts.</p>
+    </div>`;
+
+  return deliver(input.to, subject, text, html, "assignment", classLink);
+}
