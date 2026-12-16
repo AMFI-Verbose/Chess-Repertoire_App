@@ -441,6 +441,9 @@ export async function resignDuel(code: string, userId: string): Promise<DuelStat
   const duel = await prisma.duel.findUnique({ where: { code }, select: { ...SELECT, id: true, hostId: true, guestId: true, tournamentId: true } });
   if (!duel) throw new Error("This game does not exist.");
   if (duel.status !== "playing") throw new Error("This game is not in progress.");
+  if (duel.hostId !== userId && duel.guestId !== userId) {
+    throw new Error("You are not a player in this game.");
+  }
   const yourColor = colorOf(duel, userId);
   const winner = yourColor === "white" ? "black" : "white";
   const row = await prisma.duel.update({

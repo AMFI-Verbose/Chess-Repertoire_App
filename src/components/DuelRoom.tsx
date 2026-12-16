@@ -94,6 +94,8 @@ export default function DuelRoom({
 
   const viewerColor = viewerHandle ? colorOf(state, viewerHandle) : null;
   const isHost = viewerHandle === state.hostHandle;
+  const isParticipant =
+    viewerHandle === state.hostHandle || viewerHandle === state.guestHandle;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 250);
@@ -133,7 +135,7 @@ export default function DuelRoom({
 
   const yourTurn =
     state.status === "playing" &&
-    viewerColor !== null &&
+    isParticipant &&
     board.turn() === (viewerColor === "white" ? "w" : "b");
 
   const whiteName = `${state.hostColor === "white" ? state.hostHandle : state.guestHandle ?? "Waiting…"}`;
@@ -433,7 +435,7 @@ export default function DuelRoom({
               {yourTurn ? "Your move" : "Waiting for your opponent"}
               {state.clocked ? "" : " · correspondence, no clock"}
             </p>
-            {confirmResign ? (
+            {isParticipant && confirmResign ? (
               <div className="flex items-center gap-2">
                 <span className="text-[11px] text-[var(--muted)]">Resign?</span>
                 <button
@@ -450,14 +452,14 @@ export default function DuelRoom({
                   No
                 </button>
               </div>
-            ) : (
+            ) : isParticipant ? (
               <button
                 onClick={() => setConfirmResign(true)}
                 className="text-[11px] text-[var(--muted)] underline decoration-dotted"
               >
                 Resign
               </button>
-            )}
+            ) : null}
           </div>
         )}
         {error && <p className="mt-2 text-xs text-red-700">{error}</p>}
