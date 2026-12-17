@@ -60,6 +60,18 @@ export function timeControlById(id: string): TimeControl {
   return TIME_CONTROLS.find((entry) => entry.id === id) ?? TIME_CONTROLS[10];
 }
 
+/** Untimed games: the engine's "unlimited" and a challenge's "correspondence". */
+export function isUntimedTimeControl(timeControl: string): boolean {
+  return timeControl === "unlimited" || timeControl === "correspondence";
+}
+
+/** Friendly clock label for a stored game; untimed games read "No clock". */
+export function timeControlLabel(timeControl: string): string {
+  if (isUntimedTimeControl(timeControl)) return "No clock";
+  const known = timeControlById(timeControl);
+  return known.id === timeControl ? known.label : timeControl || "No clock";
+}
+
 export type GameMode = "standard" | "custom";
 
 /** mm:ss, and tenths once a side is under 20 seconds — the chess.com behaviour. */

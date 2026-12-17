@@ -25,6 +25,7 @@
     "stripe:listen": "stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:3000/api/billing/webhook",
     "check:classes": "tsx scripts/check-classes.mts",
     "check:billing": "tsx scripts/check-billing.mts",
+    "check:timecontrol": "tsx scripts/check-timecontrol.mts",
     "mail:sink": "node scripts/mail-sink.mjs"
   },
   "dependencies": {

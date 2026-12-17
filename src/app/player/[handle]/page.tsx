@@ -7,7 +7,7 @@ import ShareProfileLink from "@/components/ShareProfileLink";
 import { getViewer } from "@/lib/auth";
 import { botById } from "@/lib/bots";
 import { pgnHeader } from "@/lib/chess";
-import { levelByNumber } from "@/lib/gameOptions";
+import { levelByNumber, timeControlLabel } from "@/lib/gameOptions";
 import {
   getPublicPlayer,
   RATING_CATEGORIES,
@@ -279,7 +279,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ handle:
                           </span>
                         </span>
                         <span className="mt-0.5 block text-[11px] text-[var(--muted)]">
-                          {game.timeControl === "unlimited" ? "No clock" : game.timeControl} ·{" "}
+                          {timeControlLabel(game.timeControl)} ·{" "}
                           {RATING_META[category].label} · {fmtShortDate(game.createdAt)}
                         </span>
                       </span>

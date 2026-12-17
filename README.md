@@ -406,6 +406,7 @@ createdb chess_repertoire`, then the example URL above just works.
 | `npm run db:deploy` | `prisma migrate deploy` — the deploy-time migration step |
 | `npm run check:classes` | Walk classes/assignments against the real database |
 | `npm run check:billing` | Check the billing rules (period end, cancellation, webhook signatures) without network |
+| `npm run check:timecontrol` | Verify time-control categories and clock labels (untimed games read "No clock") |
 
 ---
 

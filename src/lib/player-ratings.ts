@@ -59,7 +59,7 @@ export const RATING_META: Record<
 
 /** Lichess thresholds: bullet ≤ 2 min, blitz ≤ 8, rapid ≤ 25, else classical. */
 export function timeControlCategory(timeControl: string): GameRatingCategory {
-  if (timeControl === "unlimited") return "correspondence";
+  if (timeControl === "unlimited" || timeControl === "correspondence") return "correspondence";
   const known = timeControlById(timeControl);
   if (timeControl === known.id) {
     const category = known.category;

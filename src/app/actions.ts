@@ -18,6 +18,7 @@ import {
   type PgnMove,
 } from "@/lib/chess";
 import type { NodeDTO } from "@/lib/types";
+import { isUntimedTimeControl } from "@/lib/gameOptions";
 import { START_RATING, updateRating } from "@/lib/elo";
 import { getViewer } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -1223,7 +1224,7 @@ export async function publishGameAsStudy(input: {
   const subtitle =
     (input.subtitle ?? "").trim().slice(0, 200) ||
     `${game.resultText || `${game.result} as ${game.playerColor}`}${
-      game.timeControl && game.timeControl !== "unlimited" ? ` · ${game.timeControl}` : ""
+      game.timeControl && !isUntimedTimeControl(game.timeControl) ? ` · ${game.timeControl}` : ""
     }`;
   const study = await prisma.study.create({
     data: {

@@ -7,6 +7,7 @@ import CopyPgn from "@/components/CopyPgn";
 import PublishToCommunity from "@/components/PublishToCommunity";
 import { START_FEN, normalizedFen, parsePgnGame, pgnHeader } from "@/lib/chess";
 import { opponentLabel } from "@/lib/bots";
+import { timeControlLabel, isUntimedTimeControl } from "@/lib/gameOptions";
 import { getViewer } from "@/lib/auth";
 import { mistakeCountForGame, syncMistakesFromAnalysis } from "@/lib/mistakes";
 
@@ -80,7 +81,7 @@ export default async function GamePage({
           : `vs ${opponentLabel(game.botId, game.level)}`
       }
       subtitle={`${game.resultText} · ${
-        game.timeControl === "unlimited" ? "no clock" : game.timeControl
+        timeControlLabel(game.timeControl)
       } · ${new Intl.DateTimeFormat("en-GB", {
         dateStyle: "medium",
         timeStyle: "short",
@@ -133,7 +134,7 @@ export default async function GamePage({
                   )}`
             }
             defaultSubtitle={`${game.resultText || game.result}${
-              game.timeControl === "unlimited" ? "" : ` · ${game.timeControl}`
+              isUntimedTimeControl(game.timeControl) ? "" : ` · ${game.timeControl}`
             }`}
           />
           <details className="rounded-lg border border-[var(--line)] p-2">
