@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { deleteGame } from "@/app/actions";
 import DeleteGameButton from "@/components/DeleteGameButton";
 import { botById, opponentLabel } from "@/lib/bots";
+import { timeControlLabel } from "@/lib/gameOptions";
 import { pgnHeader } from "@/lib/chess";
 import { getViewer } from "@/lib/auth";
 
@@ -59,7 +60,14 @@ export default async function GamesPage({
   const filter = FILTERS.some((entry) => entry.id === result) ? result! : "all";
   const needle = (q ?? "").trim().toLowerCase();
 
+  // The personal shelf holds the viewer's own games plus the legacy anonymous
+  // games that predate accounts; other accounts' games never appear here. This
+  // matches canWriteGame, so a row shown deletable is actually deletable.
+  const where = viewer
+    ? { OR: [{ userId: viewer.id }, { userId: null }] }
+    : { userId: null };
   const games = await prisma.game.findMany({
+    where,
     orderBy: { createdAt: "desc" },
     take: 100,
     include: { _count: { select: { mistakes: true } } },
@@ -265,7 +273,7 @@ export default async function GamesPage({
                   </Link>
                   <span className="mt-0.5 block text-[11px] text-[var(--muted)]">
                     {game.playerColor === "white" ? "White" : "Black"} ·{" "}
-                    {game.timeControl === "unlimited" ? "no clock" : game.timeControl} ·{" "}
+                    {timeControlLabel(game.timeControl)} ·{" "}
                     {Math.ceil(game.plies / 2)}{" "}
                     {Math.ceil(game.plies / 2) === 1 ? "move" : "moves"} ·{" "}
                     {new Intl.DateTimeFormat("en-GB", {
