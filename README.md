@@ -286,6 +286,14 @@ people try first.
   retries.
 - Setup is written down in [docs/STRIPE.md](docs/STRIPE.md): `npm run stripe:setup`
   creates the product and both prices and prints the env block.
+- For local webhooks, `sh scripts/stripe-listen.sh` starts `npm run stripe:listen`,
+  captures the temporary `whsec_…` signing secret it prints, writes it into
+  `.env`, and restarts the app so `/api/billing/webhook` keeps verifying
+  events. The secret changes on every listener restart, so run this script
+  instead of copying it by hand.
+- Checkout locks the presentment currency to USD with adaptive pricing turned
+  off, so the charged amount matches the $6/month or $48/year advertised on
+  `/pricing`.
 - With no Stripe keys a local install grants Pro through a **dev grant**
   (`ALLOW_DEV_BILLING=1` on a production build, automatic outside it), and
   Settings offers "End local grant" so the free experience can be walked again.
@@ -407,6 +415,7 @@ createdb chess_repertoire`, then the example URL above just works.
 | `npm run check:classes` | Walk classes/assignments against the real database |
 | `npm run check:billing` | Check the billing rules (period end, cancellation, webhook signatures) without network |
 | `npm run check:timecontrol` | Verify time-control categories and clock labels (untimed games read "No clock") |
+| `npm run check:scoping` | Verify repertoires and mistake drills are scoped to their owner and legacy rows stay shared |
 
 ---
 

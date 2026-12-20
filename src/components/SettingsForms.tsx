@@ -336,9 +336,9 @@ export function DeleteAccountForm({ handle }: { handle: string }) {
     return (
       <div className="flex flex-col gap-2">
         <p className="text-[11px] leading-relaxed text-[var(--muted)]">
-          Deleting removes your account, duels and subscription. Studies and
-          finished games stay, with their author blanked: other people replied to
-          them.
+          Deleting removes your account, duels, repertoires and subscription.
+          Studies and finished games stay, with their author blanked: other
+          people replied to them.
         </p>
         <div>
           <button

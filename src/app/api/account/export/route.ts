@@ -17,7 +17,7 @@ export async function GET() {
   const viewer = await getViewer();
   if (!viewer) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
-  const [user, subscription, games, studies, sessions, ratings, puzzles, lessons] =
+  const [user, subscription, games, repertoires, studies, sessions, ratings, puzzles, lessons] =
     await Promise.all([
       prisma.user.findUnique({
         where: { id: viewer.id },
@@ -44,6 +44,31 @@ export async function GET() {
           pgn: true,
           plies: true,
           createdAt: true,
+        },
+      }),
+      prisma.repertoire.findMany({
+        where: { userId: viewer.id },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          name: true,
+          side: true,
+          description: true,
+          createdAt: true,
+          updatedAt: true,
+          nodes: {
+            orderBy: [{ ply: "asc" }, { createdAt: "asc" }],
+            select: {
+              id: true,
+              parentId: true,
+              san: true,
+              uci: true,
+              fen: true,
+              ply: true,
+              isMain: true,
+              comment: true,
+            },
+          },
         },
       }),
       prisma.study.findMany({
@@ -80,6 +105,7 @@ export async function GET() {
     ratings,
     puzzleAttempts: puzzles,
     games,
+    repertoires,
     studies,
     devices: sessions,
   };

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import RepertoireBuilder from "@/components/RepertoireBuilder";
 import type { NodeDTO } from "@/lib/types";
 import { normalizedFen } from "@/lib/chess";
+import { getViewer } from "@/lib/auth";
+import { canSeeOwned } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +18,18 @@ export default async function RepertoirePage({
 
   // The full ECO table is ~3,900 rows, so it stays on the server. The client
   // asks for a single position description per navigation instead.
-  const repertoire = await prisma.repertoire.findUnique({
-    where: { id },
-    include: {
-      nodes: { orderBy: [{ ply: "asc" }, { createdAt: "asc" }] },
-    },
-  });
+  const [repertoire, viewer] = await Promise.all([
+    prisma.repertoire.findUnique({
+      where: { id },
+      include: {
+        nodes: { orderBy: [{ ply: "asc" }, { createdAt: "asc" }] },
+      },
+    }),
+    getViewer(),
+  ]);
 
   if (!repertoire) notFound();
+  if (!canSeeOwned(repertoire, viewer?.id ?? null)) notFound();
 
   const initialNodes: NodeDTO[] = repertoire.nodes.map((node) => ({
     id: node.id,

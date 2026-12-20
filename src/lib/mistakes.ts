@@ -1,6 +1,9 @@
 import { Chess } from "chess.js";
+import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { getViewer } from "@/lib/auth";
+import { visibleOwnerScope } from "@/lib/access";
 import { START_FEN, parsePgnGame, pgnHeader, turnAtPly } from "@/lib/chess";
 
 export type MistakeStats = {
@@ -127,10 +130,34 @@ export async function syncMistakesFromAnalysis(
   return inserted;
 }
 
+/**
+ * Drill cards belong to the viewer's own games, plus legacy games saved before
+ * accounts owned them — the same shelf `/games` shows. A stranger's game never
+ * contributes cards or counts to someone else's deck.
+ */
+export function mistakeScopeFor(
+  viewerId: string | null,
+  gameId?: string,
+): Prisma.MistakeWhereInput {
+  return {
+    game: {
+      is: {
+        ...(gameId ? { id: gameId } : {}),
+        ...visibleOwnerScope(viewerId),
+      },
+    },
+  };
+}
+
 /** Extract cards from reviews that predate the mistake trainer. */
 export async function backfillMistakes(take = 30): Promise<number> {
+  const viewer = await getViewer();
   const games = await prisma.game.findMany({
-    where: { analysis: { not: null }, mistakesSyncedAt: null },
+    where: {
+      analysis: { not: null },
+      mistakesSyncedAt: null,
+      ...visibleOwnerScope(viewer?.id ?? null),
+    },
     orderBy: { createdAt: "desc" },
     take,
     select: { id: true, analysis: true },
@@ -147,8 +174,11 @@ export async function backfillMistakes(take = 30): Promise<number> {
   return cards;
 }
 
-export async function mistakeStats(gameId?: string): Promise<MistakeStats> {
-  const scope = gameId ? { gameId } : {};
+export async function mistakeStatsFor(
+  viewerId: string | null,
+  gameId?: string,
+): Promise<MistakeStats> {
+  const scope = mistakeScopeFor(viewerId, gameId);
   const now = new Date();
   const [total, due, mastered, aggregate, next] = await Promise.all([
     prisma.mistake.count({ where: scope }),
@@ -175,6 +205,11 @@ export async function mistakeStats(gameId?: string): Promise<MistakeStats> {
     accuracy: attempts > 0 ? Math.round((solved / attempts) * 100) : 0,
     nextDueAt: next?.dueAt.toISOString() ?? null,
   };
+}
+
+export async function mistakeStats(gameId?: string): Promise<MistakeStats> {
+  const viewer = await getViewer();
+  return mistakeStatsFor(viewer?.id ?? null, gameId);
 }
 
 function card(row: {
@@ -209,7 +244,8 @@ function card(row: {
 }
 
 /** The card that has been waiting longest, optionally scoped to one game. */
-export async function nextMistake(
+export async function nextMistakeFor(
+  viewerId: string | null,
   excludeId?: string,
   gameId?: string,
   ignoreDue = false,
@@ -217,7 +253,7 @@ export async function nextMistake(
   const now = new Date();
   const row = await prisma.mistake.findFirst({
     where: {
-      ...(gameId ? { gameId } : {}),
+      ...mistakeScopeFor(viewerId, gameId),
       ...(ignoreDue ? {} : { dueAt: { lte: now } }),
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
@@ -227,20 +263,30 @@ export async function nextMistake(
   return row ? card(row) : null;
 }
 
+export async function nextMistake(
+  excludeId?: string,
+  gameId?: string,
+  ignoreDue = false,
+): Promise<MistakeCard | null> {
+  const viewer = await getViewer();
+  return nextMistakeFor(viewer?.id ?? null, excludeId, gameId, ignoreDue);
+}
+
 /**
  * One card, one best move. Solved intervals grow 1 → 3 → 7 → 21 → 45 → 90
  * days; a miss brings it back in half an hour instead of punishing it for a
  * week. No Elo is touched here — this is about your own games, not the puzzle
  * rating.
  */
-export async function submitMistakeAttempt(
+export async function submitMistakeAttemptFor(
+  viewerId: string | null,
   id: string,
   solved: boolean,
   gameId?: string,
   ignoreDue = false,
 ): Promise<{ stats: MistakeStats; next: MistakeCard | null; dueAt: string }> {
-  const row = await prisma.mistake.findUnique({
-    where: { id },
+  const row = await prisma.mistake.findFirst({
+    where: { id, ...mistakeScopeFor(viewerId) },
     select: { attempts: true, interval: true },
   });
   if (!row) throw new Error("This mistake card no longer exists.");
@@ -269,12 +315,23 @@ export async function submitMistakeAttempt(
   });
 
   return {
-    stats: await mistakeStats(gameId),
-    next: await nextMistake(id, gameId, ignoreDue),
+    stats: await mistakeStatsFor(viewerId, gameId),
+    next: await nextMistakeFor(viewerId, id, gameId, ignoreDue),
     dueAt: dueAt.toISOString(),
   };
 }
 
+export async function submitMistakeAttempt(
+  id: string,
+  solved: boolean,
+  gameId?: string,
+  ignoreDue = false,
+): Promise<{ stats: MistakeStats; next: MistakeCard | null; dueAt: string }> {
+  const viewer = await getViewer();
+  return submitMistakeAttemptFor(viewer?.id ?? null, id, solved, gameId, ignoreDue);
+}
+
 export async function mistakeCountForGame(gameId: string): Promise<number> {
-  return prisma.mistake.count({ where: { gameId } });
+  const viewer = await getViewer();
+  return prisma.mistake.count({ where: mistakeScopeFor(viewer?.id ?? null, gameId) });
 }

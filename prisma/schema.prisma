@@ -17,12 +17,16 @@ model Repertoire {
   name        String
   side        String // "white" | "black" — which colour you play these lines as
   description String?
+  /// Which account built it. Null only for repertoires saved before accounts owned them.
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   nodes Node[]
 
   @@index([createdAt])
+  @@index([userId])
 }
 
 /// One node = one position in the move tree.
@@ -295,6 +299,7 @@ model User {
   ratings        PlayerRating[]
   ratingPoints   RatingPoint[]
   games          Game[]
+  repertoires    Repertoire[]
   puzzleAttempts PuzzleAttempt[]
   subscription   Subscription?
   lessons        LessonProgress[]

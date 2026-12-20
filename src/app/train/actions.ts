@@ -2,6 +2,8 @@
 
 import { normalizedFen } from "@/lib/chess";
 import { prisma } from "@/lib/prisma";
+import { getViewer } from "@/lib/auth";
+import { canSeeOwned, visibleOwnerScope } from "@/lib/access";
 import {
   accuracyOf,
   answersFor,
@@ -54,7 +56,9 @@ async function nodesOf(repertoireId: string): Promise<TrainableNode[]> {
 
 /** Every repertoire with its due / new / accuracy counts. */
 export async function getTrainOverview(): Promise<TrainOverview[]> {
+  const viewer = await getViewer();
   const repertoires = await prisma.repertoire.findMany({
+    where: visibleOwnerScope(viewer?.id ?? null),
     orderBy: { updatedAt: "desc" },
     select: { id: true, name: true, side: true, updatedAt: true },
   });
@@ -121,11 +125,15 @@ export async function getTrainOverview(): Promise<TrainOverview[]> {
  * a separate "prepare" step.
  */
 export async function getSession(repertoireId: string, limit = 15): Promise<Session | null> {
-  const repertoire = await prisma.repertoire.findUnique({
-    where: { id: repertoireId },
-    select: { id: true, name: true, side: true },
-  });
+  const [viewer, repertoire] = await Promise.all([
+    getViewer(),
+    prisma.repertoire.findUnique({
+      where: { id: repertoireId },
+      select: { id: true, name: true, side: true, userId: true },
+    }),
+  ]);
   if (!repertoire) return null;
+  if (!canSeeOwned(repertoire, viewer?.id ?? null)) return null;
 
   const side = repertoire.side === "black" ? "black" : "white";
   const nodes = await nodesOf(repertoireId);
@@ -226,6 +234,17 @@ export async function gradeCard(input: {
   nodeId: string;
   correct: boolean;
 }): Promise<GradeResult> {
+  const [viewer, node] = await Promise.all([
+    getViewer(),
+    prisma.node.findUnique({
+      where: { id: input.nodeId },
+      select: { repertoire: { select: { userId: true } } },
+    }),
+  ]);
+  if (!node || !canSeeOwned(node.repertoire, viewer?.id ?? null)) {
+    throw new Error("This position is not in your repertoire.");
+  }
+
   const review = await prisma.review.upsert({
     where: { nodeId: input.nodeId },
     create: { nodeId: input.nodeId },

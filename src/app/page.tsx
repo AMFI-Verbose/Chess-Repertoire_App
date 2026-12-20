@@ -9,6 +9,7 @@ import { ensureClubArenas, listOpenTournaments, refreshTournamentCalendar } from
 import { mistakeStats } from "@/lib/mistakes";
 import { getPlayerRating } from "@/lib/player-ratings";
 import { prisma } from "@/lib/prisma";
+import { visibleOwnerScope } from "@/lib/access";
 import { createRepertoire } from "./actions";
 import { opponentLabel } from "@/lib/bots";
 import { getTrainOverview } from "@/app/train/actions";
@@ -49,6 +50,7 @@ export default async function DashboardPage() {
     mistakeDeck,
   ] = await Promise.all([
       prisma.repertoire.findMany({
+        where: visibleOwnerScope(viewer?.id ?? null),
         orderBy: { updatedAt: "desc" },
         include: { _count: { select: { nodes: true } } },
       }),

@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import ReviewSequence, { type ReviewMove } from "@/components/ReviewSequence";
 import ModeTabs from "@/components/ModeTabs";
 import { normalizedFen } from "@/lib/chess";
+import { getViewer } from "@/lib/auth";
+import { canSeeOwned } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -14,14 +16,18 @@ export default async function ReviewPage({
 }) {
   const { id } = await params;
 
-  const repertoire = await prisma.repertoire.findUnique({
-    where: { id },
-    include: {
-      nodes: { orderBy: [{ ply: "asc" }, { createdAt: "asc" }] },
-    },
-  });
+  const [repertoire, viewer] = await Promise.all([
+    prisma.repertoire.findUnique({
+      where: { id },
+      include: {
+        nodes: { orderBy: [{ ply: "asc" }, { createdAt: "asc" }] },
+      },
+    }),
+    getViewer(),
+  ]);
 
   if (!repertoire) notFound();
+  if (!canSeeOwned(repertoire, viewer?.id ?? null)) notFound();
 
   // Walk the main line from the root: at every step prefer the child flagged
   // isMain, falling back to the first child (the same rule the builder uses).

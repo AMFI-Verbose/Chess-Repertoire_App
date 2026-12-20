@@ -23,6 +23,11 @@ import { START_RATING, updateRating } from "@/lib/elo";
 import { getViewer } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { storeImportedGame } from "@/lib/imported-games";
+import {
+  canPublishGame,
+  canWriteRepertoire,
+  visibleOwnerScope,
+} from "@/lib/access";
 import { syncMistakesFromAnalysis } from "@/lib/mistakes";
 import {
   ensurePlayerRatings,
@@ -80,10 +85,12 @@ export async function createRepertoire(formData: FormData) {
   if (name.length === 0) return;
   if (name.length > 80) return;
 
+  const viewer = await getViewer();
   const repertoire = await prisma.repertoire.create({
     data: {
       name,
       side,
+      userId: viewer?.id ?? null,
       nodes: {
         create: {
           san: "",
@@ -105,6 +112,18 @@ export async function createRepertoire(formData: FormData) {
  * The repertoire is derived from the parent node, so the client can't lie about it.
  * The first child of a position automatically becomes the main line.
  */
+async function canWriteRepertoireById(repertoireId: string): Promise<boolean> {
+  const [viewer, repertoire] = await Promise.all([
+    getViewer(),
+    prisma.repertoire.findUnique({
+      where: { id: repertoireId },
+      select: { userId: true },
+    }),
+  ]);
+  if (!repertoire) return false;
+  return canWriteRepertoire(repertoire, viewer?.id ?? null);
+}
+
 export async function addMove(input: {
   parentNodeId: string;
   san: string;
@@ -115,6 +134,9 @@ export async function addMove(input: {
     where: { id: input.parentNodeId },
   });
   if (!parent) throw new Error("Parent position not found");
+  if (!(await canWriteRepertoireById(parent.repertoireId))) {
+    throw new Error("This repertoire is not yours to edit.");
+  }
 
   // Idempotent: clicking "add" twice must not create duplicates.
   const existing = await prisma.node.findFirst({
@@ -148,6 +170,7 @@ export async function deleteSubtree(nodeId: string): Promise<void> {
   const node = await prisma.node.findUnique({ where: { id: nodeId } });
   if (!node) return;
   if (node.ply === 0) return; // protect the root
+  if (!(await canWriteRepertoireById(node.repertoireId))) return;
 
   // onDelete: Cascade in the schema removes all descendants for us.
   await prisma.node.delete({ where: { id: nodeId } });
@@ -159,6 +182,7 @@ export async function deleteSubtree(nodeId: string): Promise<void> {
 export async function setMainLine(nodeId: string): Promise<void> {
   const node = await prisma.node.findUnique({ where: { id: nodeId } });
   if (!node || node.ply === 0) return;
+  if (!(await canWriteRepertoireById(node.repertoireId))) return;
 
   await prisma.$transaction([
     prisma.node.updateMany({
@@ -175,6 +199,7 @@ export async function setMainLine(nodeId: string): Promise<void> {
 export async function saveComment(nodeId: string, comment: string): Promise<void> {
   const node = await prisma.node.findUnique({ where: { id: nodeId } });
   if (!node) return;
+  if (!(await canWriteRepertoireById(node.repertoireId))) return;
 
   await prisma.node.update({
     where: { id: nodeId },
@@ -204,6 +229,9 @@ export async function importPgn(input: {
   gamesFailed: number;
   movesWalked: number;
 }> {
+  if (!(await canWriteRepertoireById(input.repertoireId))) {
+    throw new Error("Repertoire not found");
+  }
   const root = await prisma.node.findFirst({
     where: { repertoireId: input.repertoireId, ply: 0 },
   });
@@ -304,11 +332,13 @@ export async function findTranspositions(input: {
   normFen: string;
   excludeRepertoireId: string;
 }): Promise<TranspositionHit[]> {
+  const viewer = await getViewer();
   const matches = await prisma.node.findMany({
     where: {
       normFen: input.normFen,
       ply: { gt: 0 },
       repertoireId: { not: input.excludeRepertoireId },
+      repertoire: { is: visibleOwnerScope(viewer?.id ?? null) },
     },
     include: { repertoire: { select: { id: true, name: true } } },
     take: 50,
@@ -1206,15 +1236,18 @@ export async function publishGameAsStudy(input: {
 
   const game = await prisma.game.findUnique({ where: { id: input.gameId } });
   if (!game || !game.pgn.trim()) return null;
+  if (!canPublishGame(game, viewer.id)) return null;
 
-  let plies = game.plies;
+  let plies = 0;
   try {
     const parsed = new Chess();
     parsed.loadPgn(game.pgn);
     plies = parsed.history().length;
   } catch {
-    // Keep the stored ply count when the PGN cannot be replayed.
+    return null;
   }
+  // A result-only game (resigned before the first move) has nothing to study.
+  if (plies === 0) return null;
 
   const outcome =
     game.result === "win" ? "won" : game.result === "loss" ? "lost" : "drew";
@@ -1271,10 +1304,12 @@ export async function addStudyToRepertoire(input: {
   const study = await prisma.study.findUnique({ where: { id: input.studyId } });
   if (!study) return null;
 
+  const viewer = await getViewer();
   const repertoire = await prisma.repertoire.create({
     data: {
       name: study.title.slice(0, 80),
       side: "white",
+      userId: viewer?.id ?? null,
       nodes: {
         create: {
           san: "",
