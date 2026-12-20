@@ -7,6 +7,8 @@ import {
   mistakeStats,
   nextMistake,
 } from "@/lib/mistakes";
+import { getViewer } from "@/lib/auth";
+import { visibleOwnerScope } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -34,11 +36,17 @@ export default async function MistakesPage({
 
   if (!gameId) await backfillMistakes(30);
 
+  const viewer = await getViewer();
   const [stats, card, game] = await Promise.all([
     mistakeStats(gameId),
     nextMistake(undefined, gameId, ahead),
+    // The scope label must come from the same shelf as the cards: another
+    // account's game id shows no label, not its players' names.
     gameId
-      ? prisma.game.findUnique({ where: { id: gameId }, select: { pgn: true } })
+      ? prisma.game.findFirst({
+          where: { id: gameId, ...visibleOwnerScope(viewer?.id ?? null) },
+          select: { pgn: true },
+        })
       : Promise.resolve(null),
   ]);
 
