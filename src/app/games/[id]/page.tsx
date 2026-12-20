@@ -41,7 +41,9 @@ export default async function GamePage({
   }
   const mistakeCount = await mistakeCountForGame(game.id);
 
-  const parsed = parsePgnGame(game.pgn);
+  // Result-only games (a duel resigned before the first move) have no line to
+  // replay; render the empty review rather than a 404.
+  const parsed = parsePgnGame(game.pgn) ?? (game.plies === 0 ? [] : null);
   if (!parsed) notFound();
 
   const moves: ReviewMove[] = parsed.map((move, index) => ({

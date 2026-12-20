@@ -13,6 +13,7 @@
  * Everything it creates is deleted again at the end.
  */
 import { prisma } from "../src/lib/prisma";
+import { parsePgnGame } from "../src/lib/chess";
 import {
   acceptDuel,
   archiveDuel,
@@ -167,6 +168,78 @@ async function main() {
     check("resign guest archived as loser", resignGuestGame?.result === "loss", resignGuestGame?.result);
 
     codes.push(resignDuelRow.code);
+
+    // Resigning before the first move: the duel result stands, and both
+    // players must still get a reviewable (result-only, zero-ply) game row.
+    // A duel with only headers in its PGN must round-trip through the parser.
+    const earlyResign = await createDuel({
+      hostId: host.id,
+      timeControl: "10+0",
+      color: "white",
+      visibility: "private",
+    });
+    codes.push(earlyResign.code);
+    await acceptDuel(earlyResign.code, guest.id);
+    await resignDuel(earlyResign.code, host.id);
+    const settledEarly = await prisma.duel.findUnique({ where: { code: earlyResign.code } });
+    check("early resign finishes the duel", settledEarly?.status === "finished");
+    check("early resign winner is black", settledEarly?.winner === "black", settledEarly?.winner ?? "");
+    check("early resign stores no moves", settledEarly?.pgn === "", JSON.stringify(settledEarly?.pgn));
+
+    const earlyHostGame = await prisma.game.findUnique({
+      where: { externalId: `${REVIEW_PREFIX}${earlyResign.code}:${host.id}` },
+    });
+    const earlyGuestGame = await prisma.game.findUnique({
+      where: { externalId: `${REVIEW_PREFIX}${earlyResign.code}:${guest.id}` },
+    });
+    check("early resign host game archived as loss", earlyHostGame?.result === "loss", earlyHostGame?.result);
+    check("early resign guest game archived as win", earlyGuestGame?.result === "win", earlyGuestGame?.result);
+    check("early resign games have zero plies", earlyHostGame?.plies === 0 && earlyGuestGame?.plies === 0, `${earlyHostGame?.plies}/${earlyGuestGame?.plies}`);
+    check(
+      "early resign result-only pgn keeps names and result",
+      Boolean(
+        earlyHostGame?.pgn.includes(`[White "${HOST}"]`) &&
+          earlyHostGame?.pgn.includes(`[Black "${GUEST}"]`) &&
+          earlyHostGame?.pgn.includes('[Result "0-1"]'),
+      ),
+      earlyHostGame?.pgn.replace(/\n/g, " | "),
+    );
+    const earlyParsed = parsePgnGame(earlyHostGame?.pgn ?? "");
+    check("result-only pgn parses to an empty line", earlyParsed !== null && earlyParsed.length === 0, String(earlyParsed?.length));
+    check("result-only game keeps start position", earlyHostGame?.fen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"), earlyHostGame?.fen);
+
+    // Losing on time before the first move takes the same archive path.
+    const earlyTimeout = await createDuel({
+      hostId: host.id,
+      timeControl: "1+0",
+      color: "white",
+      visibility: "private",
+    });
+    codes.push(earlyTimeout.code);
+    await acceptDuel(earlyTimeout.code, guest.id);
+    await prisma.duel.update({
+      where: { code: earlyTimeout.code },
+      data: { whiteMs: 10, lastMoveAt: new Date(Date.now() - 5000) },
+    });
+    const timedOut = await moveDuel({
+      code: earlyTimeout.code,
+      userId: host.id,
+      from: "e2",
+      to: "e4",
+    });
+    if (!timedOut.ok) throw new Error(`early timeout: ${timedOut.error}`);
+    check("timeout before a move finishes the duel", timedOut.state.status === "finished");
+    check("timeout before a move awards black", timedOut.state.winner === "black", timedOut.state.winner ?? "");
+    check("timeout before a move records the result text", timedOut.state.resultText === "Black won on time", timedOut.state.resultText);
+    const timeoutHostGame = await prisma.game.findUnique({
+      where: { externalId: `${REVIEW_PREFIX}${earlyTimeout.code}:${host.id}` },
+    });
+    const timeoutGuestGame = await prisma.game.findUnique({
+      where: { externalId: `${REVIEW_PREFIX}${earlyTimeout.code}:${guest.id}` },
+    });
+    check("early timeout host game archived as loss", timeoutHostGame?.result === "loss", timeoutHostGame?.result);
+    check("early timeout guest game archived as win", timeoutGuestGame?.result === "win", timeoutGuestGame?.result);
+    check("early timeout games have zero plies", timeoutHostGame?.plies === 0 && timeoutGuestGame?.plies === 0, `${timeoutHostGame?.plies}/${timeoutGuestGame?.plies}`);
   } finally {
     if (process.env.DUEL_KEEP === "1") {
       console.log(`kept duel(s) ${codes.join(", ")} for inspection (DUEL_KEEP=1)`);

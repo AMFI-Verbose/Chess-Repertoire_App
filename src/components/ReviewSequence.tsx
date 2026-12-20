@@ -1160,7 +1160,7 @@ export default function ReviewSequence({
             </p>
             {moves.length === 0 ? (
               <p className="text-xs text-[var(--muted)]">
-                This repertoire has no main line yet — add moves in Build first.
+                No moves were played in this game.
               </p>
             ) : (
               <div className="max-h-[26rem] overflow-y-auto font-mono text-xs">

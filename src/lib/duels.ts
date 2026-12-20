@@ -152,19 +152,23 @@ export async function archiveDuel(duelId: string): Promise<void> {
       guest: { select: { id: true, handle: true } },
     },
   });
-  if (!duel || duel.status !== "finished" || !duel.pgn) return;
+  if (!duel || duel.status !== "finished") return;
 
   const white = duel.hostColor === "white" ? duel.host : duel.guest;
   const black = duel.hostColor === "white" ? duel.guest : duel.host;
   if (!white || !black || duel.host.id === duel.guest?.id) return;
 
+  // A resignation or flag-fall before the first move has no PGN to replay,
+  // but the result is still real: archive a result-only game (zero plies)
+  // so both players can find it under their games.
   const game = new Chess();
-  try {
-    game.loadPgn(duel.pgn);
-  } catch {
-    return;
+  if (duel.pgn) {
+    try {
+      game.loadPgn(duel.pgn);
+    } catch {
+      return;
+    }
   }
-  if (game.history().length === 0) return;
 
   game.setHeader("Event", "Challenge");
   game.setHeader("Site", "Chess Repertoire");
