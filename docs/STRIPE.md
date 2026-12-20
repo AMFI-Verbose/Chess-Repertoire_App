@@ -50,15 +50,23 @@ half-finished setup stays in local mode rather than breaking checkout.
 The webhook is the only writer of a paid subscription. `/api/billing/checkout`
 creates the session; the browser returning to `/settings` proves nothing.
 
-**Locally**, the Stripe CLI forwards events and prints the signing secret:
+**Locally**, the Stripe CLI forwards events and prints the signing secret.
+That secret is temporary: it changes every time `stripe listen` restarts, so a
+copied value goes stale silently (webhooks start answering 400). Use the helper
+script, which starts the listener, writes the fresh `whsec_…` into `.env` and
+restarts the app:
 
 ```bash
 stripe login                      # one browser approval, once
-npm run stripe:listen             # same events, same endpoint, one command
-# → Ready! Your webhook signing secret is whsec_...   ← put this in .env
+sh scripts/stripe-listen.sh       # start listener, update .env, restart npm start
 ```
 
-Restart `npm start` after adding the secret, then pay with the test card
+The listener runs in the background (log: `/tmp/stripe-listen.log`), and the
+app restarts on port 3000. Run the script again after a reboot or whenever
+the listener stops. You can also do the three steps by hand with
+`npm run stripe:listen` → copy `whsec_…` into `.env` → restart `npm start`.
+
+Then pay with the test card
 `4242 4242 4242 4242`, any future expiry, any CVC. The walk through should be:
 
 1. `/pricing` → *Get Pro* → Stripe's page
