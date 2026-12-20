@@ -416,6 +416,7 @@ createdb chess_repertoire`, then the example URL above just works.
 | `npm run check:billing` | Check the billing rules (period end, cancellation, webhook signatures) without network |
 | `npm run check:timecontrol` | Verify time-control categories and clock labels (untimed games read "No clock") |
 | `npm run check:scoping` | Verify repertoires and mistake drills are scoped to their owner and legacy rows stay shared |
+| `npm run check:puzzles` | Verify a puzzle moves a rating at most once per day (no replay farming) |
 
 ---
 

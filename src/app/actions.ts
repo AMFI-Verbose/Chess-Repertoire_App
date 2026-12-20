@@ -992,6 +992,11 @@ export async function submitPuzzleAttempt(input: {
   const viewer = await getViewer();
   const solved = Boolean(input.solved);
 
+  // A human solves a handful a minute; twenty is generous headroom and stops
+  // a scripted loop from grinding the ladder.
+  const gate = await rateLimit(`puzzle:${viewer?.id ?? "anon"}`, 20, 60);
+  if (!gate.ok) throw new Error("Too many attempts — wait a moment and try again.");
+
   if (viewer) {
     await recordPuzzleAttemptForUser({
       userId: viewer.id,
@@ -1003,6 +1008,18 @@ export async function submitPuzzleAttempt(input: {
   }
 
   const profile = await ensureProfile();
+
+  // Same rule as signed-in play: one rated result per puzzle per day.
+  const replay = await prisma.puzzleAttempt.findFirst({
+    where: {
+      userId: null,
+      puzzleId: input.puzzleId,
+      createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    },
+    select: { id: true },
+  });
+  if (replay) return puzzleStats();
+
   const attempts = await prisma.puzzleAttempt.count({ where: { userId: null } });
 
   // One puzzle = one match. Rating gap sets the expectancy.

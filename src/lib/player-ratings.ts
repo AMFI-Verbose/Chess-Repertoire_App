@@ -319,6 +319,10 @@ export async function recordEngineGameRating(input: {
 /**
  * Rated puzzle attempt. The old anonymous Profile is untouched, so the public
  * profile and casual practice cannot poison signed-in puzzle history.
+ *
+ * The same puzzle only moves the rating once per day: a replayed or resubmitted
+ * attempt returns the current rating without writing, so double-clicks and
+ * scripted resubmits cannot farm Elo off one position.
  */
 export async function recordPuzzleAttemptForUser(input: {
   userId: string;
@@ -329,6 +333,16 @@ export async function recordPuzzleAttemptForUser(input: {
   const rows = await ensurePlayerRatings(input.userId);
   const current = rows.find((row) => row.category === "puzzle");
   if (!current) throw new Error("Puzzle rating unavailable");
+
+  const recent = await prisma.puzzleAttempt.findFirst({
+    where: {
+      userId: input.userId,
+      puzzleId: input.puzzleId,
+      createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    },
+    select: { id: true },
+  });
+  if (recent) return { ratingBefore: current.rating, ratingAfter: current.rating };
 
   const update = updateRating({
     rating: current.rating,

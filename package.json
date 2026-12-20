@@ -26,6 +26,7 @@
     "check:classes": "tsx scripts/check-classes.mts",
     "check:billing": "tsx scripts/check-billing.mts",
     "check:timecontrol": "tsx scripts/check-timecontrol.mts",
+    "check:puzzles": "tsx scripts/check-puzzle-rating.mts",
     "check:scoping": "tsx scripts/check-scoping.mts",
     "mail:sink": "node scripts/mail-sink.mjs"
   },
