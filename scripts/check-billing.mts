@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 
 import {
   cancelsAtEnd,
+  checkoutSessionParams,
   periodEndOf,
   subscriptionIsActive,
   verifyStripeSignature,
@@ -77,6 +78,16 @@ async function main() {
   check("incomplete checkout", subscriptionIsActive(row("incomplete", null)), false);
   check("trialing", subscriptionIsActive(row("trialing", future)), true);
   check("no row", subscriptionIsActive(null), false);
+
+  console.log("checkout currency");
+  const checkout = checkoutSessionParams({
+    price: "price_test",
+    customerId: "cus_test",
+    userId: "user_test",
+  });
+  check("adaptive pricing disabled", checkout["adaptive_pricing[enabled]"], "false");
+  check("presentment currency pinned to usd", checkout.currency, "usd");
+  check("subscription mode", checkout.mode, "subscription");
 
   console.log("signature");
   const secret = "whsec_local_check";

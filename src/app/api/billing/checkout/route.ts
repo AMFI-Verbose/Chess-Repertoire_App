@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 
 import { getViewer } from "@/lib/auth";
 import {
-  CHECKOUT_RETURN,
   billingConfigured,
+  checkoutSessionParams,
   devBillingAllowed,
   devGrant,
   priceIdFor,
@@ -98,17 +98,10 @@ export async function POST(request: Request) {
       });
     }
 
-    const session = await stripeRequest<Session>("/checkout/sessions", {
-      mode: "subscription",
-      customer: customerId,
-      "line_items[0][price]": price,
-      "line_items[0][quantity]": 1,
-      "subscription_data[metadata][userId]": viewer.id,
-      client_reference_id: viewer.id,
-      allow_promotion_codes: "true",
-      success_url: CHECKOUT_RETURN.success,
-      cancel_url: CHECKOUT_RETURN.cancel,
-    });
+    const session = await stripeRequest<Session>(
+      "/checkout/sessions",
+      checkoutSessionParams({ price, customerId, userId: viewer.id }),
+    );
 
     return NextResponse.json({ url: session.url });
   } catch (error) {

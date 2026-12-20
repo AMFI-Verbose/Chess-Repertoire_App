@@ -218,6 +218,31 @@ export async function stripeRequest<T>(
   return json as T;
 }
 
+/**
+ * Parameters for a subscription Checkout Session. Adaptive pricing is turned
+ * off and the currency pinned to USD so the amount charged matches the USD
+ * price advertised on /pricing (Stripe otherwise converts it to local currency).
+ */
+export function checkoutSessionParams(input: {
+  price: string;
+  customerId: string;
+  userId: string;
+}): Record<string, string> {
+  return {
+    mode: "subscription",
+    customer: input.customerId,
+    currency: "usd",
+    "adaptive_pricing[enabled]": "false",
+    "line_items[0][price]": input.price,
+    "line_items[0][quantity]": "1",
+    "subscription_data[metadata][userId]": input.userId,
+    client_reference_id: input.userId,
+    allow_promotion_codes: "true",
+    success_url: CHECKOUT_RETURN.success,
+    cancel_url: CHECKOUT_RETURN.cancel,
+  };
+}
+
 export const CHECKOUT_RETURN = {
   success: `${APP_URL}/settings?checkout=success`,
   cancel: `${APP_URL}/pricing?checkout=cancelled`,
