@@ -9,6 +9,9 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Non-pooled endpoint used by `prisma migrate deploy`; the runtime client
+  // keeps using DATABASE_URL (pooled). Leave unset for local single-DB dev.
+  directUrl = env("DIRECT_URL")
 }
 
 /// One opening repertoire, e.g. "White: Italian Game" or "Black: Najdorf".

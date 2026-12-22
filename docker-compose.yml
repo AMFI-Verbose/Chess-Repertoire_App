@@ -24,6 +24,8 @@ services:
       - "3000:3000"
     environment:
       DATABASE_URL: postgresql://chess:${POSTGRES_PASSWORD:-change-me}@db:5432/chess_repertoire?schema=public
+      # Self-hosted Postgres is not pooled: the direct URL mirrors DATABASE_URL.
+      DIRECT_URL: postgresql://chess:${POSTGRES_PASSWORD:-change-me}@db:5432/chess_repertoire?schema=public
       APP_URL: ${APP_URL:-http://localhost:3000}
       SEED_ON_FIRST_RUN: "1"
       NEXT_TELEMETRY_DISABLED: "1"

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "postinstall": "prisma generate",
     "predev": "node scripts/copy-engine.mjs",
     "dev": "next dev",
     "prebuild": "node scripts/copy-engine.mjs && npx tsx scripts/check-lessons.mts",

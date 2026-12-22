@@ -8,7 +8,8 @@ image of the app and the same PostgreSQL schema.
 
 | Variable | Required | Used for |
 |---|---|---|
-| `DATABASE_URL` | yes | PostgreSQL 14+ connection string, e.g. `postgresql://user:pass@host:5432/db?schema=public&sslmode=require` |
+| `DATABASE_URL` | yes | Pooled PostgreSQL connection, e.g. `postgresql://user:pass@host-pooler:5432/db?schema=public&sslmode=require` |
+| `DIRECT_URL` | yes for migrations | Non-pooled endpoint used by `prisma migrate deploy`; mirrors `DATABASE_URL` on a local/self-hosted DB |
 | `APP_URL` | yes | Absolute origin used in confirmation emails, e.g. `https://chess.example.com` |
 | `RESEND_API_KEY` + `MAIL_FROM` | one mail path | Email delivery through Resend |
 | `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS` + `MAIL_FROM` | or the other | Email delivery through any SMTP server |
@@ -35,19 +36,22 @@ multiple app instances. Behind Vercel or nginx the client IP is read from
 
 ## Path A — Vercel + hosted Postgres (Neon, Supabase, RDS)
 
-1. Create the database and copy its connection string. On Neon use the **pooled**
-   string for the app and add `?sslmode=require`.
-2. Push the repository to GitHub and import it in Vercel.
-3. In **Project → Settings → Environment Variables** add `DATABASE_URL`,
-   `APP_URL` (your `*.vercel.app` domain first, custom domain later), and either
-   `RESEND_API_KEY` + `MAIL_FROM` or the `SMTP_*` set. Add them to Production,
-   Preview and Development as needed.
-4. Deploy. `vercel.json` runs `prisma migrate deploy` before `next build`, so the
-   schema is created on the first deploy and updated on every later one.
+1. Create the database and copy its connection strings. On Neon use the
+   **pooled** string (`*-pooler` host) for `DATABASE_URL` with `?sslmode=require`,
+   and the plain (non-pooled) string for `DIRECT_URL`.
+2. Push the repository to GitHub and import it in Vercel. `vercel.json` pins the
+   `sin1` (Singapore) region to sit next to a Neon database in the same region.
+3. In **Project → Settings → Environment Variables** add `DATABASE_URL`
+   (pooled), `DIRECT_URL` (direct), `APP_URL` (your `*.vercel.app` domain first,
+   custom domain later), and either `RESEND_API_KEY` + `MAIL_FROM` or the
+   `SMTP_*` set. Add them to Production, Preview and Development as needed.
+4. Deploy. `vercel.json` runs `prisma migrate deploy` (against `DIRECT_URL`)
+   before `next build`, so the schema is created on the first deploy and updated
+   on every later one.
 5. Seed the first deploy once, from your machine against the hosted database:
 
    ```bash
-   DATABASE_URL="postgresql://…" npm run db:setup
+   DATABASE_URL="postgresql://…" DIRECT_URL="postgresql://…" npm run db:setup
    ```
 
    `db:setup` is additive (`createMany … skipDuplicates`); it is safe to run

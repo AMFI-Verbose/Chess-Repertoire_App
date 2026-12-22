@@ -3,7 +3,9 @@ FROM node:22-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat openssl
 COPY package.json package-lock.json ./
-RUN npm ci
+# Skip postinstall `prisma generate` here: prisma/schema.prisma is copied in the
+# builder stage below, which runs an explicit `prisma generate` after COPY.
+RUN npm ci --ignore-scripts
 
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -15,6 +17,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # keeps `prisma generate` and the type checker happy when no database is linked.
 ARG DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 ENV DATABASE_URL=$DATABASE_URL
+# Placeholder only; runtime migrations read the real DIRECT_URL from the host env.
+ARG DIRECT_URL="postgresql://build:build@localhost:5432/build?schema=public"
+ENV DIRECT_URL=$DIRECT_URL
 RUN npx prisma generate && npm run build
 
 FROM node:22-alpine AS runner
