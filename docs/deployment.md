@@ -19,6 +19,12 @@ If no mail path is configured the app does not silently pretend to send: the
 sign-up response and the "resend" button print the confirmation link itself.
 That is deliberate for local testing and must not be relied on in public.
 
+Resend sandbox: until a sender domain is added and verified in Resend, the
+`onboarding@resend.dev` sender can only mail the Resend account's own address;
+any other recipient gets a 403 and the app falls back to printing the link.
+Real public signup/reset mail needs a verified domain, then `MAIL_FROM` becomes
+an address on that domain.
+
 ### Limits that are already built in
 
 - sign-up: 5 per IP per hour
